@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { type ReactNode, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { parentOf } from '../lib/nav'
 
 export function LargeTitle({ title, action }: { title: string; action?: ReactNode }) {
   return (
@@ -13,7 +14,7 @@ export function LargeTitle({ title, action }: { title: string; action?: ReactNod
 
 interface TopBarProps {
   title?: string
-  /** Back button label; navigates back (or to `backTo`). */
+  /** Back button label; goes to the previous screen (or `backTo` / the parent when there is none). */
   back?: string
   backTo?: string
   left?: ReactNode
@@ -22,10 +23,11 @@ interface TopBarProps {
 
 export function TopBar({ title, back, backTo, left, right }: TopBarProps) {
   const navigate = useNavigate()
+  const location = useLocation()
   const goBack = () => {
-    if (backTo) navigate(backTo, { replace: true })
-    else if (window.history.length > 1) navigate(-1)
-    else navigate('/')
+    // 'default' = first screen of this app session → there is nothing to go back to
+    if (location.key !== 'default') navigate(-1)
+    else navigate(backTo ?? parentOf(location.pathname), { replace: true })
   }
   return (
     <header className="topbar">

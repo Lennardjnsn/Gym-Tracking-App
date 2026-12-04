@@ -89,7 +89,6 @@ export async function startRoutine(routineId: string): Promise<string> {
   const ssMap = new Map<string, string>()
   const exercises: WorkoutExercise[] = r.exercises.map((re) => {
     const sets: WorkoutSet[] = [
-      ...Array.from({ length: re.warmupSets ?? 0 }, () => ({ id: uid(), kind: 'warmup' as const, done: false })),
       ...Array.from({ length: Math.max(1, re.sets) }, () => ({ id: uid(), kind: 'normal' as const, done: false })),
     ]
     if (re.supersetId && !ssMap.has(re.supersetId)) ssMap.set(re.supersetId, uid())
@@ -130,13 +129,13 @@ export async function workoutDiffersFromRoutine(workoutId: string): Promise<bool
   if (!r) return false
   const fromWorkout = w.exercises.map((e) => ({
     exerciseId: e.exerciseId,
-    warmup: e.sets.filter((s) => s.kind === 'warmup').length,
+    warmup: 0,
     working: e.sets.filter((s) => s.kind !== 'warmup').length,
     superset: !!e.supersetId,
   }))
   const fromPlan = r.exercises.map((e) => ({
     exerciseId: e.exerciseId,
-    warmup: e.warmupSets ?? 0,
+    warmup: 0,
     working: e.sets,
     superset: !!e.supersetId,
   }))
@@ -156,7 +155,6 @@ export async function updateRoutineFromWorkout(workoutId: string): Promise<void>
         exerciseId: we.exerciseId,
         supersetId: we.supersetId,
         sets: we.sets.filter((s) => s.kind !== 'warmup').length,
-        warmupSets: we.sets.filter((s) => s.kind === 'warmup').length || undefined,
         repMin: prev?.repMin ?? we.repMin,
         repMax: prev?.repMax ?? we.repMax,
         restSec: we.restSec ?? prev?.restSec,
@@ -182,9 +180,7 @@ export async function describeRoutineDiff(workoutId: string): Promise<string[]> 
     const we = w.exercises.find((e) => e.exerciseId === re.exerciseId)
     if (!we) continue
     const working = we.sets.filter((s) => s.kind !== 'warmup').length
-    const warm = we.sets.filter((s) => s.kind === 'warmup').length
     if (working !== re.sets) out.push(`${name(re.exerciseId)}: ${re.sets} → ${working} ${working === 1 ? 'Satz' : 'Sätze'}`)
-    if (warm !== (re.warmupSets ?? 0)) out.push(`${name(re.exerciseId)}: ${re.warmupSets ?? 0} → ${warm} Aufwärmsätze`)
   }
   const order = (ids: string[]) => ids.filter((id) => planIds.includes(id) && doneIds.includes(id)).join()
   if (out.length === 0 && order(planIds) !== order(doneIds)) out.push('Andere Reihenfolge')

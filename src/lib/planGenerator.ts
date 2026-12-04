@@ -139,7 +139,6 @@ export function generatePlan(profile: TrainingProfile, library: Exercise[]): { s
       exercises.push({
         exerciseId: match.id,
         sets,
-        warmupSets: compound && match.type === 'weight_reps' && exercises.length < 2 ? 1 : undefined,
         repMin: timed ? undefined : repMin,
         repMax: timed ? undefined : repMax,
         restSec: compound ? goal.restCompound : goal.restIsolation,

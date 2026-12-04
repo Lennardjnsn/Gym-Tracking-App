@@ -242,7 +242,6 @@ export function OnboardingPage() {
                     <div className="row__main">
                       <div className="row__title">{exName(e.exerciseId)}</div>
                       <div className="row__sub">
-                        {e.warmupSets ? `${e.warmupSets} Aufwärmsatz + ` : ''}
                         {e.sets} Sätze{e.repMin ? ` × ${e.repMin}–${e.repMax} Wdh.` : ''} · Pause {formatRest(e.restSec ?? 90)}
                       </div>
                     </div>

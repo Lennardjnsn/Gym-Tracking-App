@@ -108,6 +108,9 @@ a {
 }
 
 .screen--no-tabbar {
+  /* the tab bar is visible everywhere now – kept for compatibility */
+}
+.onboarding {
   padding-bottom: calc(var(--safe-bottom) + 32px);
 }
 
@@ -708,7 +711,7 @@ a {
 
 /* ───────────── Live workout ───────────── */
 .workout {
-  padding-bottom: calc(var(--safe-bottom) + 120px);
+  padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 130px);
 }
 
 .workout__name {
@@ -899,7 +902,7 @@ a {
   position: fixed;
   left: 12px;
   right: 12px;
-  bottom: calc(var(--safe-bottom) + 12px);
+  bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 10px);
   z-index: 30;
   max-width: 616px;
   margin: 0 auto;
@@ -1387,4 +1390,32 @@ a {
 }
 .diff-list li {
   margin: 2px 0;
+}
+
+.swipe {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  margin: 2px 0;
+}
+.swipe__action {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 10px;
+}
+.swipe__content {
+  position: relative;
+  background: var(--surface);
+  touch-action: pan-y;
 }

@@ -6,10 +6,10 @@ import { ExercisePicker } from '../components/ExercisePicker'
 import { ConfirmSheet, EmptyState, Row, Section, Sheet, TopBar } from '../components/ui'
 import { useToast } from '../components/toast'
 import { db } from '../db/db'
-import { deleteRoutine, duplicateRoutine, mutateRoutine, newRoutineExercise, startRoutine } from '../db/routines'
+import { deleteRoutine, duplicateRoutine, mutateRoutine, newRoutineExercise } from '../db/routines'
 import { useSettings } from '../db/settings'
 import type { Routine, RoutineExercise } from '../db/types'
-import { useActiveWorkout } from '../db/workouts'
+import { useStartWorkout } from '../components/StartWorkout'
 import { formatRest } from '../lib/format'
 import { MUSCLE_LABELS } from '../lib/labels'
 
@@ -18,7 +18,7 @@ export function RoutineEditorPage() {
   const navigate = useNavigate()
   const toast = useToast()
   const settings = useSettings()
-  const active = useActiveWorkout()
+  const starter = useStartWorkout()
   const routine = useLiveQuery(async () => (await db.routines.get(id)) ?? null, [id])
   const exList = useLiveQuery(() => db.exercises.toArray(), [])
   const exercises = useMemo(() => new Map((exList ?? []).map((e) => [e.id, e])), [exList])
@@ -63,11 +63,8 @@ export function RoutineEditorPage() {
         right={
           <button
             className="btn btn--primary btn--sm"
-            disabled={routine.exercises.length === 0 || !!active}
-            onClick={async () => {
-              await startRoutine(routine.id)
-              navigate('/workout')
-            }}
+            disabled={routine.exercises.length === 0}
+            onClick={() => starter.start(routine.id)}
           >
             <Play size={16} fill="currentColor" /> Starten
           </button>
@@ -86,7 +83,6 @@ export function RoutineEditorPage() {
       />
       <p className="hint" style={{ margin: '0 4px 16px', fontSize: 14 }}>
         {routine.exercises.length} Übungen · {totalSets} Arbeitssätze
-        {active && ' · Beende zuerst das laufende Training, um zu starten.'}
       </p>
 
       {routine.exercises.length === 0 && (
@@ -146,7 +142,6 @@ export function RoutineEditorPage() {
               )}
               <div className="plan-grid">
                 <PlanStepper label="Sätze" value={String(re.sets)} onMinus={() => patchEx(re.id, { sets: Math.max(1, re.sets - 1) })} onPlus={() => patchEx(re.id, { sets: Math.min(10, re.sets + 1) })} />
-                <PlanStepper label="Aufwärmen" value={String(re.warmupSets ?? 0)} onMinus={() => patchEx(re.id, { warmupSets: Math.max(0, (re.warmupSets ?? 0) - 1) || undefined })} onPlus={() => patchEx(re.id, { warmupSets: Math.min(5, (re.warmupSets ?? 0) + 1) })} />
                 <PlanStepper label="Pause" value={formatRest(rest)} onMinus={() => patchEx(re.id, { restSec: Math.max(0, rest - 15) })} onPlus={() => patchEx(re.id, { restSec: Math.min(600, rest + 15) })} />
               </div>
             </section>
@@ -214,6 +209,7 @@ export function RoutineEditorPage() {
           navigate('/training', { replace: true })
         }}
       />
+      {starter.element}
     </main>
   )
 }

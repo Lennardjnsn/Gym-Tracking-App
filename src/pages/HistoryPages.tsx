@@ -127,6 +127,11 @@ export function WorkoutDetailPage() {
             </button>
           ) : undefined
         }
+        right={
+          <button className="topbar__btn" onClick={() => navigate(`/history/${workout.id}/edit`)}>
+            Bearbeiten
+          </button>
+        }
       />
 
       {state?.justFinished && (

@@ -4,10 +4,11 @@ import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { EmptyState, LargeTitle, Section } from '../components/ui'
 import { db } from '../db/db'
-import { createRoutine, getNextRoutine, startRoutine, useRoutines } from '../db/routines'
+import { createRoutine, getNextRoutine, useRoutines } from '../db/routines'
+import { useStartWorkout } from '../components/StartWorkout'
 import { useSettings } from '../db/settings'
 import type { Routine } from '../db/types'
-import { startWorkout, useActiveWorkout } from '../db/workouts'
+import { useActiveWorkout } from '../db/workouts'
 
 const lastDateFmt = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'short' })
 
@@ -27,14 +28,9 @@ export function TrainingPage() {
   }, [])
   const settingsLoaded = useLiveQuery(() => db.settings.get('app'), [])
 
-  const startEmpty = async () => {
-    await startWorkout()
-    navigate('/workout')
-  }
-  const start = async (r: Routine) => {
-    await startRoutine(r.id)
-    navigate('/workout')
-  }
+  const starter = useStartWorkout()
+  const startEmpty = () => starter.start()
+  const start = (r: Routine) => starter.start(r.id)
   const newPlan = async () => {
     const id = await createRoutine('Neuer Plan')
     navigate(`/routines/${id}`)
@@ -63,33 +59,30 @@ export function TrainingPage() {
         </button>
       )}
 
-      {active ? (
+      {active && (
         <Section>
           <button className="btn btn--primary btn--block" onClick={() => navigate('/workout')}>
             <Play size={20} fill="currentColor" />
             {active.name} fortsetzen
           </button>
         </Section>
-      ) : (
-        <>
-          {next && next.exercises.length > 0 && (
-            <Section title="Als Nächstes">
-              <div className="next-card">
-                <div className="next-card__name">{next.name}</div>
-                <div className="next-card__sub">{summary(next)}</div>
-                <button className="btn btn--primary btn--block" onClick={() => start(next)}>
-                  <Play size={20} fill="currentColor" /> {next.name} starten
-                </button>
-              </div>
-            </Section>
-          )}
-          <Section>
-            <button className={`btn btn--block${next ? '' : ' btn--primary'}`} onClick={startEmpty} disabled={active === undefined}>
-              <Play size={18} fill="currentColor" /> Freies Training starten
-            </button>
-          </Section>
-        </>
       )}
+      {next && next.exercises.length > 0 && (
+        <Section title="Als Nächstes">
+          <div className="next-card">
+            <div className="next-card__name">{next.name}</div>
+            <div className="next-card__sub">{summary(next)}</div>
+            <button className={`btn btn--block${active ? '' : ' btn--primary'}`} onClick={() => start(next)}>
+              <Play size={20} fill="currentColor" /> {next.name} starten
+            </button>
+          </div>
+        </Section>
+      )}
+      <Section>
+        <button className={`btn btn--block${next || active ? '' : ' btn--primary'}`} onClick={startEmpty}>
+          <Play size={18} fill="currentColor" /> Freies Training starten
+        </button>
+      </Section>
 
       <Section
         title="Meine Pläne"
@@ -116,14 +109,14 @@ export function TrainingPage() {
                   <button className="row__main" style={{ textAlign: 'left' }} onClick={() => navigate(`/routines/${r.id}`)}>
                     <div className="row__title" style={{ fontWeight: 600 }}>
                       {r.name}
-                      {next?.id === r.id && !active && <span className="badge badge--accent" style={{ marginLeft: 8 }}>Als Nächstes</span>}
+                      {next?.id === r.id && <span className="badge badge--accent" style={{ marginLeft: 8 }}>Als Nächstes</span>}
                     </div>
                     <div className="row__sub">
                       {r.exercises.length} Übungen{last ? ` · zuletzt ${lastDateFmt.format(last)}` : ''}
                       {r.exercises.length ? ` · ${summary(r)}` : ''}
                     </div>
                   </button>
-                  {!active && r.exercises.length > 0 && (
+                  {r.exercises.length > 0 && (
                     <button className="icon-btn icon-btn--filled" aria-label={`${r.name} starten`} onClick={() => start(r)}>
                       <Play size={18} fill="currentColor" />
                     </button>
@@ -134,6 +127,7 @@ export function TrainingPage() {
           </div>
         )}
       </Section>
+      {starter.element}
     </main>
   )
 }

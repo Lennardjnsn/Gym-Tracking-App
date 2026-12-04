@@ -11,13 +11,13 @@ import { ArchivedExercisesPage, ExercisesPage } from './pages/ExercisesPage'
 import { StatsPage } from './pages/PlaceholderPages'
 import { HistoryPage, WorkoutDetailPage } from './pages/HistoryPages'
 import { ActiveWorkoutBanner, TrainingPage } from './pages/TrainingPage'
-import { WorkoutPage } from './pages/WorkoutPage'
+import { WorkoutEditPage, WorkoutPage } from './pages/WorkoutPage'
 import { OnboardingPage } from './pages/OnboardingPage'
 import { RoutineEditorPage } from './pages/RoutinePages'
 import { RestTimerProvider } from './components/RestTimer'
 import { ProfilePage } from './pages/ProfilePage'
 
-const TAB_ROOTS = ['/training', '/history', '/exercises', '/stats', '/profile']
+import { lastPathByTab, tabFor } from './lib/nav'
 
 function useApplyTheme() {
   // Read the stored value directly: while it is loading we keep whatever index.html applied,
@@ -43,12 +43,15 @@ function useApplyTheme() {
 
 function Shell() {
   useApplyTheme()
-  const { pathname } = useLocation()
-  const showTabs = TAB_ROOTS.includes(pathname)
+  const { pathname, search } = useLocation()
+  const showTabs = pathname !== '/onboarding'
+  const showBanner = showTabs && pathname !== '/training' && pathname !== '/workout' && !pathname.endsWith('/edit')
 
   useEffect(() => {
     window.scrollTo(0, 0)
-  }, [pathname])
+    // forms are not worth returning to – remember the screen behind them instead
+    if (!/\/(new|edit)$/.test(pathname)) lastPathByTab.set(tabFor(pathname), pathname + search)
+  }, [pathname, search])
 
   return (
     <div className="app">
@@ -60,6 +63,7 @@ function Shell() {
         <Route path="/routines/:id" element={<RoutineEditorPage />} />
         <Route path="/history" element={<HistoryPage />} />
         <Route path="/history/:id" element={<WorkoutDetailPage />} />
+        <Route path="/history/:id/edit" element={<WorkoutEditPage />} />
         <Route path="/exercises" element={<ExercisesPage />} />
         <Route path="/exercises/new" element={<ExerciseFormPage />} />
         <Route path="/exercises/archived" element={<ArchivedExercisesPage />} />
@@ -69,7 +73,7 @@ function Shell() {
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="*" element={<Navigate to="/training" replace />} />
       </Routes>
-      {showTabs && pathname !== '/training' && <ActiveWorkoutBanner />}
+      {showBanner && <ActiveWorkoutBanner />}
       {showTabs && <TabBar />}
     </div>
   )

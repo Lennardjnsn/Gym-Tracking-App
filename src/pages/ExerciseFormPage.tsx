@@ -115,9 +115,9 @@ export function ExerciseFormPage() {
     } else {
       const newId = await createExercise(payload)
       // Created from a picker: add it right away and go back to where we came from.
-      if (addTo === 'workout') {
-        const active = await getActiveWorkout()
-        if (active) await addExercises(active.id, [newId])
+      if (addTo === 'workout' || addTo?.startsWith('workout:')) {
+        const targetId = addTo === 'workout' ? (await getActiveWorkout())?.id : addTo.slice(8)
+        if (targetId) await addExercises(targetId, [newId])
         toast('Übung angelegt und hinzugefügt')
         navigate(-1)
       } else if (addTo?.startsWith('routine:')) {

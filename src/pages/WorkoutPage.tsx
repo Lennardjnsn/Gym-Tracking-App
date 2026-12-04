@@ -4,6 +4,7 @@ import {
   ArrowUp,
   Check,
   ChevronDown,
+  ChevronLeft,
   Ellipsis,
   Link2,
   Minus,
@@ -15,7 +16,9 @@ import {
   Unlink,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { SwipeToDelete } from '../components/SwipeToDelete'
+import { useToast } from '../components/toast'
 import { ExercisePicker } from '../components/ExercisePicker'
 import { Stopwatch, type StopwatchTarget } from '../components/Stopwatch'
 import { NumberPad, type NumberPadTarget } from '../components/NumberPad'
@@ -42,6 +45,7 @@ import {
   useActiveWorkout,
 } from '../db/workouts'
 import { FIELDS, type FieldDef, formatField, formatSet, isComplete } from '../lib/fields'
+import { mutateWorkout } from '../db/workouts'
 import { formatRest } from '../lib/format'
 import { workoutDiffersFromRoutine } from '../db/routines'
 
@@ -65,11 +69,24 @@ export function WorkoutPage() {
   if (workout === undefined) return null
   if (workout === null) return leaving ? null : <Navigate to="/training" replace />
   leaving = false
-  return <ActiveWorkout workout={workout} />
+  return <WorkoutEditor workout={workout} mode="live" />
 }
 
-function ActiveWorkout({ workout }: { workout: Workout }) {
+/** Edit a finished workout from the history with the same screen. */
+export function WorkoutEditPage() {
+  const { id = '' } = useParams()
+  const workout = useLiveQuery(async () => (await db.workouts.get(id)) ?? null, [id])
+  if (workout === undefined) return null
+  if (workout === null) return leaving ? null : <Navigate to="/history" replace />
+  leaving = false
+  return <WorkoutEditor workout={workout} mode="edit" />
+}
+
+function WorkoutEditor({ workout, mode }: { workout: Workout; mode: 'live' | 'edit' }) {
+  const live = mode === 'live'
   const navigate = useNavigate()
+  const location = useLocation()
+  const toast = useToast()
   const settings = useSettings()
   const rest = useRestTimer()
 
@@ -175,7 +192,7 @@ function ActiveWorkout({ workout }: { workout: Workout }) {
     const i = workout.exercises.indexOf(we)
     const next = workout.exercises[i + 1]
     const inSupersetMiddle = !!we.supersetId && next?.supersetId === we.supersetId
-    if (!inSupersetMiddle && settings.autoRest) rest.start(set.restSec ?? restFor(we, ex), ex.name)
+    if (live && !inSupersetMiddle && settings.autoRest) rest.start(set.restSec ?? restFor(we, ex), ex.name)
   }
 
   // ───── Finish / discard ─────
@@ -205,28 +222,57 @@ function ActiveWorkout({ workout }: { workout: Workout }) {
 
   const askDiscard = (message = 'Alle Sätze dieses Trainings gehen verloren.') =>
     setConfirm({
-      options: { title: 'Training verwerfen?', message, confirmLabel: 'Verwerfen', destructive: true },
+      options: live
+        ? { title: 'Training verwerfen?', message, confirmLabel: 'Verwerfen', destructive: true }
+        : { title: 'Training löschen?', message: 'Das kann nicht rückgängig gemacht werden.', confirmLabel: 'Löschen', destructive: true },
       run: async () => {
         leaving = true
-        rest.stop()
+        if (live) rest.stop()
         await discardWorkout(workout.id)
-        navigate('/training', { replace: true })
+        navigate(live ? '/training' : '/history', { replace: true })
       },
     })
+
+  /** Edit mode: sets with complete values count as done, empty ones are dropped. */
+  const finishEditing = async () => {
+    await mutateWorkout(workout.id, (w) => {
+      w.exercises = w.exercises
+        .map((we) => {
+          const type = exercises.get(we.exerciseId)?.type
+          return {
+            ...we,
+            sets: we.sets
+              .map((s) => (!s.done && type && isComplete(type, s) ? { ...s, done: true, doneAt: s.doneAt ?? Date.now() } : s))
+              .filter((s) => s.done),
+          }
+        })
+        .filter((we) => we.sets.length > 0)
+    })
+    toast('Änderungen gespeichert')
+    if (location.key !== 'default') navigate(-1)
+    else navigate(`/history/${workout.id}`, { replace: true })
+  }
 
   // ───── Render ─────
   return (
     <main className="screen screen--no-tabbar workout">
       <header className="topbar">
         <div className="topbar__left">
-          <button className="topbar__btn" aria-label="Minimieren" onClick={() => navigate('/training')}>
-            <ChevronDown size={26} />
-          </button>
+          {live ? (
+            <button className="topbar__btn" aria-label="Minimieren" onClick={() => navigate('/training')}>
+              <ChevronDown size={26} />
+            </button>
+          ) : (
+            <button className="topbar__btn" onClick={finishEditing}>
+              <ChevronLeft size={26} style={{ marginLeft: -6 }} />
+              Zurück
+            </button>
+          )}
         </div>
-        <div className="topbar__title" />
+        <div className="topbar__title">{live ? '' : 'Training bearbeiten'}</div>
         <div className="topbar__right">
-          <button className="btn btn--primary btn--sm" onClick={askFinish}>
-            Beenden
+          <button className="btn btn--primary btn--sm" onClick={live ? askFinish : finishEditing}>
+            {live ? 'Beenden' : 'Fertig'}
           </button>
         </div>
       </header>
@@ -265,6 +311,7 @@ function ActiveWorkout({ workout }: { workout: Workout }) {
               onToggle={(set, idx) => toggleDone(we, ex, set, idx)}
               onSetMenu={(set) => setSetMenu({ weId: we.id, set })}
               onAddSet={() => addSet(workout.id, we.id)}
+              onDeleteSet={(set) => removeSet(workout.id, we.id, set.id)}
             />
           )
         })}
@@ -279,11 +326,11 @@ function ActiveWorkout({ workout }: { workout: Workout }) {
           <Plus size={20} /> Übung hinzufügen
         </button>
         <button className="btn btn--block btn--danger" style={{ background: 'none' }} onClick={() => askDiscard()}>
-          Training verwerfen
+          {live ? 'Training verwerfen' : 'Training löschen'}
         </button>
       </div>
 
-      <RestTimerBar />
+      {live && <RestTimerBar />}
 
       {/* Number pad */}
       <NumberPad target={pad} onClose={() => setPad(null)} onCommit={commitPad} />
@@ -294,7 +341,7 @@ function ActiveWorkout({ workout }: { workout: Workout }) {
         onClose={() => setPicker(null)}
         title={picker?.mode === 'replace' ? 'Übung ersetzen' : 'Übungen hinzufügen'}
         mode={picker?.mode === 'replace' ? 'single' : 'multi'}
-        addTo={picker?.mode === 'add' ? 'workout' : undefined}
+        addTo={picker?.mode === 'add' ? (live ? 'workout' : `workout:${workout.id}`) : undefined}
         onPick={async (ids) => {
           const p = picker
           setPicker(null)
@@ -329,7 +376,7 @@ function ActiveWorkout({ workout }: { workout: Workout }) {
           <>
             <Section title="Art">
               <div className="list">
-                {(Object.keys(KIND_LABEL) as SetKind[]).map((k) => (
+                {(Object.keys(KIND_LABEL) as SetKind[]).filter((k) => k !== 'warmup' || setMenu.set.kind === 'warmup').map((k) => (
                   <Row
                     key={k}
                     leading={<span className={`set-badge set-badge--${k}`}>{KIND_SHORT[k] ?? '1'}</span>}
@@ -509,6 +556,7 @@ interface CardProps {
   onToggle: (set: WorkoutSet, index: number) => void
   onSetMenu: (set: WorkoutSet) => void
   onAddSet: () => void
+  onDeleteSet: (set: WorkoutSet) => void
 }
 
 function ExerciseCard({
@@ -525,6 +573,7 @@ function ExerciseCard({
   onToggle,
   onSetMenu,
   onAddSet,
+  onDeleteSet,
 }: CardProps) {
   const fields = FIELDS[ex.type]
   const cols = `36px minmax(0,1fr) ${fields.map(() => '72px').join(' ')} 44px`
@@ -569,8 +618,8 @@ function ExerciseCard({
         const prev = previous[i]
         const label = KIND_SHORT[set.kind] ?? String(++workingIndex)
         return (
+          <SwipeToDelete key={set.id} onDelete={() => onDeleteSet(set)}>
           <div
-            key={set.id}
             className={`set-grid set-row${set.done ? ' set-row--done' : ''}`}
             style={{ gridTemplateColumns: cols }}
           >
@@ -604,6 +653,7 @@ function ExerciseCard({
               <Check size={20} strokeWidth={3} />
             </button>
           </div>
+          </SwipeToDelete>
         )
       })}
 

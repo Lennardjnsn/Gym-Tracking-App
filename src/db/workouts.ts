@@ -5,12 +5,8 @@ import type { Exercise, SetKind, Workout, WorkoutExercise, WorkoutSet } from './
 
 const uid = () => crypto.randomUUID()
 
-export function defaultWorkoutName(date = new Date()): string {
-  const h = date.getHours()
-  if (h < 11) return 'Morgentraining'
-  if (h < 14) return 'Mittagstraining'
-  if (h < 18) return 'Nachmittagstraining'
-  return 'Abendtraining'
+export function defaultWorkoutName(): string {
+  return 'Training'
 }
 
 // ───────────── Queries ─────────────

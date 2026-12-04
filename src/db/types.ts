@@ -88,6 +88,8 @@ export interface WorkoutSet extends SetValues {
   rir?: number
   done: boolean
   doneAt?: number
+  /** Rest after this particular set (overrides the exercise's rest). */
+  restSec?: number
 }
 
 export interface WorkoutExercise {
@@ -97,6 +99,9 @@ export interface WorkoutExercise {
   supersetId?: string
   restSec?: number
   notes?: string
+  /** Target rep range from the plan, e.g. 8–12 */
+  repMin?: number
+  repMax?: number
   sets: WorkoutSet[]
 }
 
@@ -112,18 +117,17 @@ export interface Workout {
   exerciseIds: string[]
 }
 
-export interface RoutineSet extends SetValues {
-  id: string
-  kind: SetKind
-}
-
 export interface RoutineExercise {
   id: string
   exerciseId: string
   supersetId?: string
+  /** Number of working sets */
+  sets: number
+  warmupSets?: number
+  repMin?: number
+  repMax?: number
   restSec?: number
   notes?: string
-  sets: RoutineSet[]
 }
 
 export interface Routine {
@@ -150,6 +154,20 @@ export interface BodyEntry {
 
 export type ThemeSetting = 'dark' | 'light' | 'system'
 
+export type Goal = 'hypertrophy' | 'strength' | 'fat_loss' | 'fitness'
+export type Experience = 'beginner' | 'intermediate' | 'advanced'
+export type EquipmentAccess = 'gym' | 'home_dumbbells' | 'bodyweight'
+
+export interface TrainingProfile {
+  goal: Goal
+  experience: Experience
+  daysPerWeek: number
+  sessionMinutes: number
+  equipment: EquipmentAccess
+  focus: MuscleGroup[]
+  bodyWeightKg?: number
+}
+
 export interface Settings {
   id: 'app'
   theme: ThemeSetting
@@ -157,6 +175,14 @@ export interface Settings {
   defaultWeightIncrementKg: number
   /** Ask for RPE/RIR when logging sets. */
   showRpe: boolean
+  /** Start the rest timer automatically after ticking a set. */
+  autoRest: boolean
+  /** Default rep range for new plan exercises. */
+  defaultRepMin: number
+  defaultRepMax: number
+  profile?: TrainingProfile
+  /** Onboarding finished or skipped. */
+  onboarded: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -165,4 +191,8 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultRestSec: 90,
   defaultWeightIncrementKg: 2.5,
   showRpe: false,
+  autoRest: true,
+  defaultRepMin: 8,
+  defaultRepMax: 12,
+  onboarded: false,
 }

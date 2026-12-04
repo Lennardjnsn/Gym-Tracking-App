@@ -125,7 +125,8 @@ export function RestTimerBar() {
   const now = useNow(!!state)
   const finishedHandled = useRef(false)
 
-  const remaining = state ? Math.ceil((state.endsAt - now) / 1000) : 0
+  // clamp: `now` can be a few ms stale right after starting
+  const remaining = state ? Math.min(state.totalSec, Math.ceil((state.endsAt - now) / 1000)) : 0
   const finished = !!state && remaining <= 0
 
   useEffect(() => {

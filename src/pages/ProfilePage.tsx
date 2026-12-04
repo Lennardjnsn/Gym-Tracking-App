@@ -1,5 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Download, Minus, Plus, Upload } from 'lucide-react'
+import { Download, Minus, Plus, Sparkles, Upload } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { EQUIPMENT_ACCESS_LABELS, EXPERIENCE_LABELS, GOAL_LABELS } from '../lib/planGenerator'
 import { useRef, useState } from 'react'
 import { ConfirmSheet, LargeTitle, Row, Section, Segmented, Toggle } from '../components/ui'
 import { useToast } from '../components/toast'
@@ -13,6 +15,7 @@ const INCREMENTS = [0.5, 1, 1.25, 2, 2.5, 5]
 
 export function ProfilePage() {
   const settings = useSettings()
+  const navigate = useNavigate()
   const toast = useToast()
   const fileInput = useRef<HTMLInputElement>(null)
   const [restore, setRestore] = useState<{ run: () => Promise<void>; summary: BackupSummary } | null>(null)
@@ -44,6 +47,25 @@ export function ProfilePage() {
   return (
     <main className="screen">
       <LargeTitle title="Profil" />
+
+      <Section title="Mein Training">
+        <div className="list">
+          {settings.profile ? (
+            <Row
+              title={GOAL_LABELS[settings.profile.goal].title}
+              sub={`${EXPERIENCE_LABELS[settings.profile.experience].title} · ${settings.profile.daysPerWeek}× pro Woche · ${settings.profile.sessionMinutes} Min. · ${EQUIPMENT_ACCESS_LABELS[settings.profile.equipment].title}`}
+            />
+          ) : (
+            <Row title="Noch nicht eingerichtet" sub="Beantworte 6 Fragen für passende Vorgaben und einen Plan." />
+          )}
+          <Row
+            leading={<Sparkles size={20} />}
+            title={settings.profile ? 'Einführung erneut durchlaufen' : 'Einführung starten'}
+            variant="accent"
+            onClick={() => navigate('/onboarding')}
+          />
+        </div>
+      </Section>
 
       <Section title="Darstellung">
         <div className="list">
@@ -116,6 +138,12 @@ export function ProfilePage() {
                 <Plus size={16} />
               </button>
             </span>
+          </div>
+          <div className="field">
+            <span className="field__label" style={{ flex: 1 }}>
+              Pausentimer automatisch
+            </span>
+            <Toggle label="Pausentimer automatisch" on={settings.autoRest} onChange={(autoRest) => updateSettings({ autoRest })} />
           </div>
           <div className="field">
             <span className="field__label" style={{ flex: 1 }}>

@@ -20,7 +20,7 @@ npm run build    # Produktions-Build nach dist/
 
 1. ✅ Grundgerüst, Datenmodell, Übungsbibliothek, Einstellungen, Backup
 2. ✅ Live-Training: Sätze, Pausentimer, Satztypen, Supersätze, Rekorde, Verlauf
-3. Pläne/Vorlagen, Verlauf & Kalender
+3. ✅ Pläne, Einführung mit Planvorschlag, Stoppuhr, Pause pro Satz (Kalender folgt)
 4. Statistiken, Rekorde, Steigerungsvorschläge
 5. Körperdaten, Cardio & Aktivitäten, Teilen als Bild
 6. Native App-Store-Version

@@ -12,6 +12,8 @@ import { StatsPage } from './pages/PlaceholderPages'
 import { HistoryPage, WorkoutDetailPage } from './pages/HistoryPages'
 import { ActiveWorkoutBanner, TrainingPage } from './pages/TrainingPage'
 import { WorkoutPage } from './pages/WorkoutPage'
+import { OnboardingPage } from './pages/OnboardingPage'
+import { RoutineEditorPage } from './pages/RoutinePages'
 import { RestTimerProvider } from './components/RestTimer'
 import { ProfilePage } from './pages/ProfilePage'
 
@@ -54,6 +56,8 @@ function Shell() {
         <Route path="/" element={<Navigate to="/training" replace />} />
         <Route path="/training" element={<TrainingPage />} />
         <Route path="/workout" element={<WorkoutPage />} />
+        <Route path="/onboarding" element={<OnboardingPage />} />
+        <Route path="/routines/:id" element={<RoutineEditorPage />} />
         <Route path="/history" element={<HistoryPage />} />
         <Route path="/history/:id" element={<WorkoutDetailPage />} />
         <Route path="/exercises" element={<ExercisesPage />} />

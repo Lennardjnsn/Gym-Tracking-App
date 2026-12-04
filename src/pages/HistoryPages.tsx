@@ -7,6 +7,7 @@ import { useToast } from '../components/toast'
 import { db } from '../db/db'
 import type { Exercise } from '../db/types'
 import { deleteWorkout, getCompletedWorkouts, type PersonalRecord } from '../db/workouts'
+import { describeRoutineDiff, updateRoutineFromWorkout } from '../db/routines'
 import { workoutTotals } from '../lib/calc'
 import { formatSet } from '../lib/fields'
 import { formatDuration, formatNumber } from '../lib/format'
@@ -96,7 +97,9 @@ export function WorkoutDetailPage() {
   const navigate = useNavigate()
   const toast = useToast()
   const location = useLocation()
-  const state = location.state as { justFinished?: boolean; records?: PersonalRecord[] } | null
+  const state = location.state as { justFinished?: boolean; records?: PersonalRecord[]; askUpdatePlan?: boolean } | null
+  const [planAnswered, setPlanAnswered] = useState(false)
+  const planDiff = useLiveQuery(() => (state?.askUpdatePlan ? describeRoutineDiff(id) : Promise.resolve([])), [id, state?.askUpdatePlan])
   const workout = useLiveQuery(async () => (await db.workouts.get(id)) ?? null, [id])
   const exercises = useExerciseMap()
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -146,6 +149,37 @@ export function WorkoutDetailPage() {
         <Tile value={String(t.sets)} label="Sätze" />
         <Tile value={t.volumeKg ? formatVolume(t.volumeKg) : '–'} label="Volumen" />
       </div>
+
+      {state?.askUpdatePlan && !planAnswered && !!planDiff?.length && (
+        <div className="card" style={{ marginBottom: 20 }}>
+          <div style={{ fontWeight: 700 }}>Plan „{workout.name}“ aktualisieren?</div>
+          <div className="hint" style={{ fontSize: 14, margin: '4px 0 12px' }}>
+            Du bist vom Plan abgewichen. Sollen diese Änderungen für die nächsten Male übernommen werden?
+          </div>
+          <ul className="diff-list">
+            {planDiff.slice(0, 8).map((d) => (
+              <li key={d}>{d}</li>
+            ))}
+            {planDiff.length > 8 && <li>… und {planDiff.length - 8} weitere</li>}
+          </ul>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn btn--sm" style={{ flex: 1 }} onClick={() => setPlanAnswered(true)}>
+              Nein
+            </button>
+            <button
+              className="btn btn--primary btn--sm"
+              style={{ flex: 1 }}
+              onClick={async () => {
+                await updateRoutineFromWorkout(workout.id)
+                setPlanAnswered(true)
+                toast('Plan aktualisiert')
+              }}
+            >
+              Plan aktualisieren
+            </button>
+          </div>
+        </div>
+      )}
 
       {records.length > 0 && (
         <div className="records">

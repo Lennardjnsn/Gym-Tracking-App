@@ -10,14 +10,16 @@ import {
   Plus,
   Replace,
   StickyNote,
+  Timer,
   Trash2,
   Unlink,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { ExerciseList } from '../components/ExerciseList'
+import { ExercisePicker } from '../components/ExercisePicker'
+import { Stopwatch, type StopwatchTarget } from '../components/Stopwatch'
 import { NumberPad, type NumberPadTarget } from '../components/NumberPad'
-import { RestTimerBar, useNow, useRestTimer } from '../components/RestTimer'
+import { RestTimerBar, useRestTimer } from '../components/RestTimer'
 import { ConfirmSheet, type ConfirmOptions, Row, Section, Sheet } from '../components/ui'
 import { db } from '../db/db'
 import { useSettings } from '../db/settings'
@@ -40,7 +42,8 @@ import {
   useActiveWorkout,
 } from '../db/workouts'
 import { FIELDS, type FieldDef, formatField, formatSet, isComplete } from '../lib/fields'
-import { formatDuration, formatRest } from '../lib/format'
+import { formatRest } from '../lib/format'
+import { workoutDiffersFromRoutine } from '../db/routines'
 
 const KIND_LABEL: Record<SetKind, string> = {
   warmup: 'Aufwärmsatz',
@@ -88,7 +91,7 @@ function ActiveWorkout({ workout }: { workout: Workout }) {
   const [setMenu, setSetMenu] = useState<SetMenu | null>(null)
   const [exMenu, setExMenu] = useState<WorkoutExercise | null>(null)
   const [picker, setPicker] = useState<Picker | null>(null)
-  const [selected, setSelected] = useState<string[]>([])
+  const [stopwatch, setStopwatch] = useState<(StopwatchTarget & { weId: string; setId: string; fieldIndex: number }) | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [noteFor, setNoteFor] = useState<{ weId: string; text: string } | null>(null)
   const [confirm, setConfirm] = useState<{ options: ConfirmOptions; run: () => Promise<void> } | null>(null)
@@ -99,15 +102,26 @@ function ActiveWorkout({ workout }: { workout: Workout }) {
 
   // ───── Set actions ─────
   const placeholderFor = (we: WorkoutExercise, setIndex: number, key: keyof WorkoutSet) => {
-    const prev = previous.get(we.exerciseId)?.[setIndex]
+    const prev = alignPrevious(we.sets, previous.get(we.exerciseId) ?? [])[setIndex]
     return prev?.[key] as number | undefined
   }
 
-  const openPad = (we: WorkoutExercise, ex: Exercise, set: WorkoutSet, fieldIndex: number) => {
+  const openPad = (we: WorkoutExercise, ex: Exercise, set: WorkoutSet, fieldIndex: number, manual = false) => {
     const fields = FIELDS[ex.type]
     const f = fields[fieldIndex]
     const setIndex = we.sets.indexOf(set)
     const isLast = fieldIndex === fields.length - 1
+    if (f.key === 'durationSec' && !set.done && set.durationSec === undefined && !manual) {
+      setStopwatch({
+        weId: we.id,
+        setId: set.id,
+        fieldIndex,
+        title: ex.name,
+        subtitle: `Satz ${setIndex + 1}`,
+        target: placeholderFor(we, setIndex, 'durationSec'),
+      })
+      return
+    }
     setPad({
       weId: we.id,
       setId: set.id,
@@ -161,7 +175,7 @@ function ActiveWorkout({ workout }: { workout: Workout }) {
     const i = workout.exercises.indexOf(we)
     const next = workout.exercises[i + 1]
     const inSupersetMiddle = !!we.supersetId && next?.supersetId === we.supersetId
-    if (!inSupersetMiddle) rest.start(restFor(we, ex), ex.name)
+    if (!inSupersetMiddle && settings.autoRest) rest.start(set.restSec ?? restFor(we, ex), ex.name)
   }
 
   // ───── Finish / discard ─────
@@ -183,7 +197,8 @@ function ActiveWorkout({ workout }: { workout: Workout }) {
         leaving = true
         rest.stop()
         const records = await finishWorkout(workout.id)
-        navigate(`/history/${workout.id}`, { replace: true, state: { justFinished: true, records } })
+        const askUpdatePlan = await workoutDiffersFromRoutine(workout.id)
+        navigate(`/history/${workout.id}`, { replace: true, state: { justFinished: true, records, askUpdatePlan } })
       },
     })
   }
@@ -208,9 +223,7 @@ function ActiveWorkout({ workout }: { workout: Workout }) {
             <ChevronDown size={26} />
           </button>
         </div>
-        <div className="topbar__title">
-          <Elapsed since={workout.startedAt} />
-        </div>
+        <div className="topbar__title" />
         <div className="topbar__right">
           <button className="btn btn--primary btn--sm" onClick={askFinish}>
             Beenden
@@ -241,7 +254,8 @@ function ActiveWorkout({ workout }: { workout: Workout }) {
               key={we.id}
               we={we}
               ex={ex}
-              previous={previous.get(we.exerciseId) ?? []}
+              previous={alignPrevious(we.sets, previous.get(we.exerciseId) ?? [])}
+              onStartRest={() => rest.start(restFor(we, ex), ex.name)}
               showRpe={settings.showRpe}
               supersetPos={ssPos}
               restSec={restFor(we, ex)}
@@ -260,10 +274,7 @@ function ActiveWorkout({ workout }: { workout: Workout }) {
         <button
           className="btn btn--block"
           style={{ color: 'var(--accent)' }}
-          onClick={() => {
-            setSelected([])
-            setPicker({ mode: 'add' })
-          }}
+          onClick={() => setPicker({ mode: 'add' })}
         >
           <Plus size={20} /> Übung hinzufügen
         </button>
@@ -278,38 +289,39 @@ function ActiveWorkout({ workout }: { workout: Workout }) {
       <NumberPad target={pad} onClose={() => setPad(null)} onCommit={commitPad} />
 
       {/* Exercise picker */}
-      <Sheet
+      <ExercisePicker
         open={!!picker}
         onClose={() => setPicker(null)}
         title={picker?.mode === 'replace' ? 'Übung ersetzen' : 'Übungen hinzufügen'}
-        right={
-          picker?.mode === 'add' && (
-            <button
-              className="topbar__btn topbar__btn--strong"
-              style={{ height: 'auto', padding: 0 }}
-              disabled={selected.length === 0}
-              onClick={async () => {
-                await addExercises(workout.id, selected)
-                setPicker(null)
-              }}
-            >
-              {selected.length > 0 ? `Hinzufügen (${selected.length})` : 'Hinzufügen'}
-            </button>
-          )
-        }
-      >
-        <ExerciseList
-          selectedIds={picker?.mode === 'add' ? selected : undefined}
-          onSelect={async (ex) => {
-            if (picker?.mode === 'replace') {
-              await replaceExercise(workout.id, picker.weId, ex.id)
-              setPicker(null)
-            } else {
-              setSelected((s) => (s.includes(ex.id) ? s.filter((x) => x !== ex.id) : [...s, ex.id]))
-            }
-          }}
-        />
-      </Sheet>
+        mode={picker?.mode === 'replace' ? 'single' : 'multi'}
+        addTo={picker?.mode === 'add' ? 'workout' : undefined}
+        onPick={async (ids) => {
+          const p = picker
+          setPicker(null)
+          if (p?.mode === 'replace') await replaceExercise(workout.id, p.weId, ids[0])
+          else await addExercises(workout.id, ids)
+        }}
+      />
+
+      {/* Stopwatch for timed sets */}
+      <Stopwatch
+        target={stopwatch}
+        onClose={() => setStopwatch(null)}
+        onManual={() => {
+          const sw = stopwatch
+          setStopwatch(null)
+          const we = sw && workout.exercises.find((e) => e.id === sw.weId)
+          const ex = we && exercises.get(we.exerciseId)
+          const set = we?.sets.find((x) => x.id === sw!.setId)
+          if (we && ex && set) openPad(we, ex, set, sw!.fieldIndex, true)
+        }}
+        onDone={async (sec) => {
+          const sw = stopwatch
+          setStopwatch(null)
+          if (!sw) return
+          await updateSet(workout.id, sw.weId, sw.setId, { durationSec: sec })
+        }}
+      />
 
       {/* Set menu */}
       <Sheet open={!!setMenu} onClose={() => setSetMenu(null)} title="Satz">
@@ -350,6 +362,15 @@ function ActiveWorkout({ workout }: { workout: Workout }) {
                 </div>
               </Section>
             )}
+            <SetRestControl
+              value={currentSet(workout, setMenu)?.restSec}
+              fallback={(() => {
+                const we = workout.exercises.find((e) => e.id === setMenu.weId)
+                const ex = we && exercises.get(we.exerciseId)
+                return we && ex ? restFor(we, ex) : settings.defaultRestSec
+              })()}
+              onChange={(restSec) => updateSet(workout.id, setMenu.weId, setMenu.set.id, { restSec })}
+            />
             <div className="list">
               <Row
                 leading={<Trash2 size={20} />}
@@ -472,20 +493,16 @@ function stepFor(f: FieldDef, ex: Exercise, settings: Settings): number {
   }
 }
 
-function Elapsed({ since }: { since: number }) {
-  const now = useNow(true, 1000)
-  return <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatDuration((now - since) / 1000)}</span>
-}
-
 // ───────────── Exercise card ─────────────
 
 interface CardProps {
   we: WorkoutExercise
   ex: Exercise
-  previous: WorkoutSet[]
+  previous: (WorkoutSet | undefined)[]
   showRpe: boolean
   supersetPos: 'first' | 'middle' | 'last' | null
   restSec: number
+  onStartRest: () => void
   onOpenExercise: () => void
   onMenu: () => void
   onCell: (set: WorkoutSet, fieldIndex: number) => void
@@ -501,6 +518,7 @@ function ExerciseCard({
   showRpe,
   supersetPos,
   restSec,
+  onStartRest,
   onOpenExercise,
   onMenu,
   onCell,
@@ -524,7 +542,15 @@ function ExerciseCard({
       </div>
       <div className="ex-card__meta">
         {supersetPos && <span className="badge badge--accent">Supersatz</span>}
-        <span>Pause {formatRest(restSec)}</span>
+        {we.repMin !== undefined && (
+          <span>
+            Ziel {we.repMin}
+            {we.repMax !== we.repMin ? `–${we.repMax}` : ''} Wdh.
+          </span>
+        )}
+        <button className="rest-chip" onClick={onStartRest} aria-label="Pause jetzt starten">
+          <Timer size={14} /> {formatRest(restSec)}
+        </button>
       </div>
       {we.notes && <div className="ex-card__note">{we.notes}</div>}
 
@@ -551,6 +577,7 @@ function ExerciseCard({
             <button className={`set-badge set-badge--${set.kind}`} onClick={() => onSetMenu(set)}>
               {label}
               {showRpe && set.rpe !== undefined && <sup>{String(set.rpe).replace('.', ',')}</sup>}
+              {set.restSec !== undefined && <span className="set-badge__rest" title="Eigene Pause" />}
             </button>
             <span className="set-prev">{prev ? formatSet(ex.type, prev) : '–'}</span>
             {fields.map((f, fi) => {
@@ -561,7 +588,10 @@ function ExerciseCard({
                   {own !== undefined ? (
                     formatField(f.key, own)
                   ) : (
-                    <span className="set-cell__ph">{ph !== undefined ? formatField(f.key, ph) : '–'}</span>
+                    <span className="set-cell__ph">
+                      {f.key === 'durationSec' && !set.done && <Timer size={13} style={{ marginRight: 3, verticalAlign: -1 }} />}
+                      {ph !== undefined ? formatField(f.key, ph) : f.key === 'durationSec' ? '' : '–'}
+                    </span>
                   )}
                 </button>
               )
@@ -674,5 +704,52 @@ function ExerciseMenu({
         />
       </div>
     </Sheet>
+  )
+}
+
+/** Pair this workout's sets with last time's: warm-ups with warm-ups, working sets with working sets. */
+function alignPrevious(sets: WorkoutSet[], prev: WorkoutSet[]): (WorkoutSet | undefined)[] {
+  const prevWarm = prev.filter((p) => p.kind === 'warmup')
+  const prevWork = prev.filter((p) => p.kind !== 'warmup')
+  let w = 0
+  let k = 0
+  return sets.map((s) => (s.kind === 'warmup' ? prevWarm[w++] : prevWork[k++]))
+}
+
+function currentSet(workout: Workout, m: SetMenu): WorkoutSet | undefined {
+  return workout.exercises.find((e) => e.id === m.weId)?.sets.find((s) => s.id === m.set.id)
+}
+
+function SetRestControl({ value, fallback, onChange }: { value?: number; fallback: number; onChange: (v: number | undefined) => void }) {
+  const effective = value ?? fallback
+  return (
+    <Section
+      title="Pause nach diesem Satz"
+      footer={value === undefined ? 'Standard der Übung' : undefined}
+      aside={
+        value !== undefined ? (
+          <button className="section__action" onClick={() => onChange(undefined)}>
+            Zurücksetzen
+          </button>
+        ) : undefined
+      }
+    >
+      <div className="list">
+        <div className="field">
+          <span className="field__label" style={{ flex: 1 }}>
+            Pause
+          </span>
+          <span className="stepper">
+            <button aria-label="Kürzer" onClick={() => onChange(Math.max(0, effective - 15))}>
+              <Minus size={16} />
+            </button>
+            <span className="stepper__value">{formatRest(effective)}</span>
+            <button aria-label="Länger" onClick={() => onChange(Math.min(600, effective + 15))}>
+              <Plus size={16} />
+            </button>
+          </span>
+        </div>
+      </div>
+    </Section>
   )
 }

@@ -1,7 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Check, Minus, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { mutateRoutine, newRoutineExercise } from '../db/routines'
+import { addExercises, getActiveWorkout } from '../db/workouts'
 import { Section, Sheet, TopBar } from '../components/ui'
 import { useToast } from '../components/toast'
 import { db } from '../db/db'
@@ -49,6 +51,8 @@ export function ExerciseFormPage() {
   const { id } = useParams()
   const isEdit = !!id
   const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const addTo = params.get('addTo')
   const toast = useToast()
   const settings = useSettings()
   // `null` = not found, `undefined` = still loading
@@ -110,8 +114,22 @@ export function ExerciseFormPage() {
       navigate(-1)
     } else {
       const newId = await createExercise(payload)
-      toast('Übung angelegt')
-      navigate(`/exercises/${newId}`, { replace: true })
+      // Created from a picker: add it right away and go back to where we came from.
+      if (addTo === 'workout') {
+        const active = await getActiveWorkout()
+        if (active) await addExercises(active.id, [newId])
+        toast('Übung angelegt und hinzugefügt')
+        navigate(-1)
+      } else if (addTo?.startsWith('routine:')) {
+        await mutateRoutine(addTo.slice(8), (r) =>
+          r.exercises.push(newRoutineExercise(newId, { repMin: settings.defaultRepMin, repMax: settings.defaultRepMax })),
+        )
+        toast('Übung angelegt und hinzugefügt')
+        navigate(-1)
+      } else {
+        toast('Übung angelegt')
+        navigate(`/exercises/${newId}`, { replace: true })
+      }
     }
   }
 

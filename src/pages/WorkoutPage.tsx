@@ -45,7 +45,9 @@ import {
   useActiveWorkout,
 } from '../db/workouts'
 import { FIELDS, type FieldDef, formatField, formatSet, isComplete } from '../lib/fields'
-import { mutateWorkout } from '../db/workouts'
+import { getExerciseHistory, mutateWorkout } from '../db/workouts'
+import { Sparkline } from '../components/ProgressChart'
+import { buildSeries, metricsFor } from '../lib/progress'
 import { formatRest } from '../lib/format'
 import { workoutDiffersFromRoutine } from '../db/routines'
 
@@ -98,6 +100,21 @@ function WorkoutEditor({ workout, mode }: { workout: Workout; mode: 'live' | 'ed
     async () => {
       const entries = await Promise.all(
         workout.exerciseIds.map(async (id) => [id, await getPreviousSets(id, workout.id)] as const),
+      )
+      return new Map(entries)
+    },
+    [idsKey, workout.id],
+  )
+
+  // Small trend per exercise (last 8 sessions, default metric) for the card header
+  const trends = useLiveQuery(
+    async () => {
+      const ex = await db.exercises.bulkGet(workout.exerciseIds)
+      const entries = await Promise.all(
+        ex.filter((e): e is Exercise => !!e).map(async (e) => {
+          const hist = (await getExerciseHistory(e.id)).filter((h) => h.workout.id !== workout.id)
+          return [e.id, buildSeries(e, hist, metricsFor(e.type)[0]).slice(-8).map((p) => p.v)] as const
+        }),
       )
       return new Map(entries)
     },
@@ -300,6 +317,7 @@ function WorkoutEditor({ workout, mode }: { workout: Workout; mode: 'live' | 'ed
               key={we.id}
               we={we}
               ex={ex}
+              trend={trends?.get(we.exerciseId) ?? []}
               previous={alignPrevious(we.sets, previous.get(we.exerciseId) ?? [])}
               onStartRest={() => rest.start(restFor(we, ex), ex.name)}
               showRpe={settings.showRpe}
@@ -546,6 +564,7 @@ interface CardProps {
   we: WorkoutExercise
   ex: Exercise
   previous: (WorkoutSet | undefined)[]
+  trend: number[]
   showRpe: boolean
   supersetPos: 'first' | 'middle' | 'last' | null
   restSec: number
@@ -563,6 +582,7 @@ function ExerciseCard({
   we,
   ex,
   previous,
+  trend,
   showRpe,
   supersetPos,
   restSec,
@@ -585,6 +605,11 @@ function ExerciseCard({
         <button className="ex-card__title" onClick={onOpenExercise}>
           {ex.name}
         </button>
+        {trend.length > 1 && (
+          <button className="ex-card__trend" onClick={onOpenExercise} aria-label="Fortschritt ansehen">
+            <Sparkline values={trend} />
+          </button>
+        )}
         <button className="icon-btn" aria-label="Optionen" onClick={onMenu}>
           <Ellipsis size={22} />
         </button>

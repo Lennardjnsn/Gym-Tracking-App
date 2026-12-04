@@ -1,6 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Archive, ArchiveRestore, ChartColumn, Merge, Star, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { ProgressChart } from '../components/ProgressChart'
+import { buildSeries, type Metric, METRICS, metricsFor } from '../lib/progress'
+import { Segmented } from '../components/ui'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ExerciseList } from '../components/ExerciseList'
 import { type ConfirmOptions, ConfirmSheet, EmptyState, Row, Section, Sheet, TopBar } from '../components/ui'
@@ -225,6 +228,7 @@ function ExerciseHistory({ exercise }: { exercise: Exercise }) {
 
   return (
     <>
+      <ProgressSection exercise={exercise} history={history} />
       <div className="tiles">
         {tiles.slice(0, 3).map((t) => (
           <div key={t.label} className="tile">
@@ -247,5 +251,57 @@ function ExerciseHistory({ exercise }: { exercise: Exercise }) {
         </div>
       </Section>
     </>
+  )
+}
+
+const RANGES = [
+  { id: '3m', label: '3 M', days: 92 },
+  { id: '6m', label: '6 M', days: 183 },
+  { id: '1y', label: '1 J', days: 366 },
+  { id: 'all', label: 'Alle', days: Infinity },
+] as const
+type RangeId = (typeof RANGES)[number]['id']
+
+function ProgressSection({
+  exercise,
+  history,
+}: {
+  exercise: Exercise
+  history: Awaited<ReturnType<typeof getExerciseHistory>>
+}) {
+  const options = metricsFor(exercise.type)
+  const [metric, setMetric] = useState<Metric>(options[0])
+  const [range, setRange] = useState<RangeId>('all')
+  const m = options.includes(metric) ? metric : options[0]
+  const all = useMemo(() => buildSeries(exercise, history, m), [exercise, history, m])
+  const days = RANGES.find((r) => r.id === range)!.days
+  const points = all.filter((p) => p.t >= Date.now() - days * 86400000)
+
+  return (
+    <Section title="Fortschritt">
+      <div className="card" style={{ padding: 12 }}>
+        {options.length > 1 && (
+          <div style={{ marginBottom: 12 }}>
+            <Segmented value={m} onChange={setMetric} options={options.map((o) => ({ value: o, label: METRICS[o].label.replace(' (geschätzt)', '') }))} />
+          </div>
+        )}
+        {points.length > 0 ? (
+          <ProgressChart points={points} metric={METRICS[m]} />
+        ) : (
+          <p className="hint" style={{ textAlign: 'center', padding: '40px 0' }}>
+            Keine Einheiten in diesem Zeitraum.
+          </p>
+        )}
+        {all.length > 1 && (
+          <div className="chips" style={{ margin: '10px 0 0', padding: 0, justifyContent: 'center' }}>
+            {RANGES.map((r) => (
+              <button key={r.id} className={`chip${range === r.id ? ' active' : ''}`} style={{ height: 28 }} onClick={() => setRange(r.id)}>
+                {r.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </Section>
   )
 }

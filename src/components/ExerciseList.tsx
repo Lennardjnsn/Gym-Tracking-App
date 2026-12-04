@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Search, Star, X } from 'lucide-react'
+import { CircleCheck, Circle, Search, Star, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { db } from '../db/db'
 import type { Exercise } from '../db/types'
@@ -24,10 +24,12 @@ interface ExerciseListProps {
   excludeIds?: string[]
   showArchived?: boolean
   autoFocus?: boolean
+  /** Multi-select mode: shows a check circle per row. */
+  selectedIds?: string[]
 }
 
 /** Searchable, filterable exercise list – shared by the library tab and pickers. */
-export function ExerciseList({ onSelect, excludeIds = NO_IDS, showArchived = false, autoFocus }: ExerciseListProps) {
+export function ExerciseList({ onSelect, excludeIds = NO_IDS, showArchived = false, autoFocus, selectedIds }: ExerciseListProps) {
   const [query, setQuery] = useState('')
   const [region, setRegion] = useState<string | null>(null)
   const exercises = useLiveQuery(() => db.exercises.toArray(), [])
@@ -54,7 +56,17 @@ export function ExerciseList({ onSelect, excludeIds = NO_IDS, showArchived = fal
       key={ex.id}
       title={ex.name}
       sub={withMuscle ? `${MUSCLE_LABELS[ex.primaryMuscle]} · ${EQUIPMENT_LABELS[ex.equipment]}` : EQUIPMENT_LABELS[ex.equipment]}
-      trailing={ex.favorite ? <Star size={16} fill="currentColor" style={{ color: 'var(--accent)' }} /> : undefined}
+      trailing={
+        selectedIds ? (
+          selectedIds.includes(ex.id) ? (
+            <CircleCheck size={24} style={{ color: 'var(--accent)' }} />
+          ) : (
+            <Circle size={24} style={{ color: 'var(--text-3)' }} />
+          )
+        ) : ex.favorite ? (
+          <Star size={16} fill="currentColor" style={{ color: 'var(--accent)' }} />
+        ) : undefined
+      }
       onClick={() => onSelect(ex)}
     />
   )

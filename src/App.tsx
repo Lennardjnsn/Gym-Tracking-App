@@ -8,7 +8,11 @@ import { DEFAULT_SETTINGS } from './db/types'
 import { ExerciseDetailPage } from './pages/ExerciseDetailPage'
 import { ExerciseFormPage } from './pages/ExerciseFormPage'
 import { ArchivedExercisesPage, ExercisesPage } from './pages/ExercisesPage'
-import { HistoryPage, StatsPage, TrainingPage } from './pages/PlaceholderPages'
+import { StatsPage } from './pages/PlaceholderPages'
+import { HistoryPage, WorkoutDetailPage } from './pages/HistoryPages'
+import { ActiveWorkoutBanner, TrainingPage } from './pages/TrainingPage'
+import { WorkoutPage } from './pages/WorkoutPage'
+import { RestTimerProvider } from './components/RestTimer'
 import { ProfilePage } from './pages/ProfilePage'
 
 const TAB_ROOTS = ['/training', '/history', '/exercises', '/stats', '/profile']
@@ -49,7 +53,9 @@ function Shell() {
       <Routes>
         <Route path="/" element={<Navigate to="/training" replace />} />
         <Route path="/training" element={<TrainingPage />} />
+        <Route path="/workout" element={<WorkoutPage />} />
         <Route path="/history" element={<HistoryPage />} />
+        <Route path="/history/:id" element={<WorkoutDetailPage />} />
         <Route path="/exercises" element={<ExercisesPage />} />
         <Route path="/exercises/new" element={<ExerciseFormPage />} />
         <Route path="/exercises/archived" element={<ArchivedExercisesPage />} />
@@ -59,6 +65,7 @@ function Shell() {
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="*" element={<Navigate to="/training" replace />} />
       </Routes>
+      {showTabs && pathname !== '/training' && <ActiveWorkoutBanner />}
       {showTabs && <TabBar />}
     </div>
   )
@@ -68,7 +75,9 @@ export default function App() {
   return (
     <HashRouter>
       <ToastProvider>
-        <Shell />
+        <RestTimerProvider>
+          <Shell />
+        </RestTimerProvider>
       </ToastProvider>
     </HashRouter>
   )

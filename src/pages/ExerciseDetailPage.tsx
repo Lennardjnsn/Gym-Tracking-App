@@ -9,7 +9,10 @@ import { db } from '../db/db'
 import { deleteExercise, getUsage, mergeExercises, toggleFavorite, updateExercise } from '../db/exercises'
 import { useSettings } from '../db/settings'
 import type { Exercise } from '../db/types'
-import { formatKg, formatRest } from '../lib/format'
+import { formatDuration, formatKg, formatNumber, formatRest } from '../lib/format'
+import { getExerciseHistory } from '../db/workouts'
+import { bestOf } from '../lib/calc'
+import { formatSet } from '../lib/fields'
 import { EQUIPMENT_LABELS, MUSCLE_LABELS, TYPE_LABELS } from '../lib/labels'
 
 type Pending = { options: ConfirmOptions; run: () => Promise<void> }
@@ -118,15 +121,7 @@ export function ExerciseDetailPage() {
         </button>
       </div>
 
-      <Section title="Verlauf">
-        <div className="card">
-          <EmptyState
-            icon={<ChartColumn />}
-            title="Noch keine Daten"
-            text="Sobald du diese Übung trainierst, siehst du hier Rekorde, Verlauf und deine Entwicklung."
-          />
-        </div>
-      </Section>
+      <ExerciseHistory exercise={exercise} />
 
       <Section title="Details">
         <div className="list">
@@ -199,4 +194,58 @@ function usageText(workouts: number, routines: number): string {
   if (workouts) parts.push(`${workouts} ${workouts === 1 ? 'Training' : 'Trainings'}`)
   if (routines) parts.push(`${routines} ${routines === 1 ? 'Plan' : 'Plänen'}`)
   return `Verwendet in ${parts.join(' und ')}`
+}
+
+const histDate = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'short', year: '2-digit' })
+
+function ExerciseHistory({ exercise }: { exercise: Exercise }) {
+  const navigate = useNavigate()
+  const history = useLiveQuery(() => getExerciseHistory(exercise.id), [exercise.id])
+  if (!history) return null
+  if (history.length === 0) {
+    return (
+      <Section title="Verlauf">
+        <div className="card">
+          <EmptyState
+            icon={<ChartColumn />}
+            title="Noch keine Daten"
+            text="Sobald du diese Übung trainierst, siehst du hier Rekorde und deine letzten Einheiten."
+          />
+        </div>
+      </Section>
+    )
+  }
+  const best = bestOf(history.flatMap((h) => h.sets))
+  const tiles: { value: string; label: string }[] = []
+  if (exercise.type === 'weight_reps' || exercise.type === 'weight_duration') tiles.push({ value: formatKg(best.maxWeight), label: 'Max. Gewicht' })
+  if (exercise.type === 'weight_reps') tiles.push({ value: formatKg(Math.round(best.best1RM * 10) / 10), label: 'Geschätztes 1RM' })
+  if (exercise.type === 'bodyweight_reps' || exercise.type === 'assisted_bodyweight') tiles.push({ value: String(best.maxReps), label: 'Max. Wdh.' })
+  if (best.maxDuration > 0) tiles.push({ value: formatDuration(best.maxDuration), label: 'Längste Zeit' })
+  tiles.push({ value: formatNumber(history.length), label: history.length === 1 ? 'Einheit' : 'Einheiten' })
+
+  return (
+    <>
+      <div className="tiles">
+        {tiles.slice(0, 3).map((t) => (
+          <div key={t.label} className="tile">
+            <div className="tile__value">{t.value}</div>
+            <div className="tile__label">{t.label}</div>
+          </div>
+        ))}
+      </div>
+      <Section title="Letzte Einheiten">
+        <div className="list">
+          {history.slice(0, 8).map((h) => (
+            <Row
+              key={h.workout.id}
+              title={histDate.format(h.workout.startedAt)}
+              sub={h.sets.filter((s) => s.kind !== 'warmup').map((s) => formatSet(exercise.type, s)).join('  ·  ')}
+              chevron
+              onClick={() => navigate(`/history/${h.workout.id}`)}
+            />
+          ))}
+        </div>
+      </Section>
+    </>
+  )
 }

@@ -1,9 +1,9 @@
 /** Which bottom tab a route belongs to – used for highlighting and "remember where I was". */
-export const TAB_ROOTS = ['/training', '/history', '/exercises', '/stats', '/profile'] as const
+export const TAB_ROOTS = ['/training', '/nutrition', '/history', '/stats', '/profile'] as const
 export type TabRoot = (typeof TAB_ROOTS)[number]
 
 export function tabFor(pathname: string): TabRoot {
-  if (pathname.startsWith('/workout') || pathname.startsWith('/routines') || pathname.startsWith('/programs') || pathname.startsWith('/onboarding'))
+  if (pathname.startsWith('/workout') || pathname.startsWith('/routines') || pathname.startsWith('/programs') || pathname.startsWith('/exercises') || pathname.startsWith('/onboarding'))
     return '/training'
   return TAB_ROOTS.find((t) => pathname === t || pathname.startsWith(`${t}/`)) ?? '/training'
 }

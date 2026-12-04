@@ -166,6 +166,73 @@ export interface TrainingProfile {
   equipment: EquipmentAccess
   focus: MuscleGroup[]
   bodyWeightKg?: number
+  heightCm?: number
+  birthYear?: number
+  sex?: Sex
+  /** Everyday activity without training */
+  activity?: ActivityLevel
+}
+
+export type Sex = 'male' | 'female'
+export type ActivityLevel = 'sedentary' | 'light' | 'active' | 'very_active'
+
+// ───────────── Nutrition ─────────────
+
+export interface Nutrients {
+  kcal: number
+  protein: number
+  carbs: number
+  fat: number
+}
+
+export type FoodSource = 'builtin' | 'off' | 'custom' | 'ai'
+
+export interface Food {
+  id: string
+  name: string
+  brand?: string
+  barcode?: string
+  /** per 100 g (or 100 ml) */
+  per100: Nutrients
+  /** a typical portion, e.g. 1 egg = 60 g */
+  servingG?: number
+  servingName?: string
+  source: FoodSource
+  useCount: number
+  lastUsed?: number
+  favorite?: boolean
+}
+
+export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack'
+
+export interface FoodLogEntry extends Nutrients {
+  id: string
+  /** Local date YYYY-MM-DD */
+  date: string
+  meal: MealType
+  foodId?: string
+  name: string
+  grams: number
+  createdAt: number
+}
+
+export interface ReminderSettings {
+  /** 0 = Monday … 6 = Sunday */
+  trainingDays: number[]
+  /** HH:MM */
+  trainingTime: string
+  meals: Partial<Record<'breakfast' | 'lunch' | 'dinner', string>>
+  /** HH:MM, daily weigh-in reminder */
+  weighIn?: string
+}
+
+export interface NutritionSettings {
+  /** Fixed daily calorie target instead of the calculated one */
+  kcalOverride?: number
+  /** g protein per kg body weight */
+  proteinPerKg?: number
+  /** Show nutrition tips/reminders in the app */
+  tips: boolean
 }
 
 export interface Settings {
@@ -185,6 +252,8 @@ export interface Settings {
   bodyGoalKg?: number
   /** Workouts per week for the weekly goal / streak (defaults to profile.daysPerWeek or 3). */
   weeklyGoal?: number
+  nutrition?: NutritionSettings
+  reminders?: ReminderSettings
   /** Onboarding finished or skipped. */
   onboarded: boolean
 }

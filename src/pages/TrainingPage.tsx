@@ -1,5 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { BookOpen, ChevronRight, ClipboardList, Play, Plus, Sparkles } from 'lucide-react'
+import { Apple, BookOpen, CalendarCheck, ChevronRight, Library, ClipboardList, Play, Plus, Sparkles } from 'lucide-react'
+import { localDate } from '../db/body'
+import { useDayLog } from '../db/food'
+import { sumNutrients } from '../lib/nutrition'
+import { formatNumber } from '../lib/format'
+import { useDayContext } from './NutritionPages'
 import { GameCard } from '../components/Game'
 import { useGame } from '../lib/gamification'
 import { useMemo } from 'react'
@@ -47,7 +52,14 @@ export function TrainingPage() {
 
   return (
     <main className="screen">
-      <LargeTitle title="Training" />
+      <LargeTitle
+        title="Training"
+        action={
+          <button className="title-chip" onClick={() => navigate('/exercises')}>
+            <Library size={18} /> Übungen
+          </button>
+        }
+      />
 
       {settingsLoaded && !settings.onboarded && (
         <button className="card onb-card" onClick={() => navigate('/onboarding')}>
@@ -61,6 +73,8 @@ export function TrainingPage() {
           <ChevronRight size={20} />
         </button>
       )}
+
+      {settings.onboarded && !active && <TodayNudges next={next ?? undefined} onStart={(r) => (r ? start(r) : startEmpty())} />}
 
       {game && game.workouts > 0 && (
         <Section>
@@ -169,4 +183,67 @@ export function ActiveWorkoutBanner() {
       <span className="active-banner__time">Fortsetzen ›</span>
     </button>
   )
+}
+
+/** Small, actionable reminders for today: training day + what's left to eat. */
+function TodayNudges({ next, onStart }: { next?: Routine; onStart: (r?: Routine) => void }) {
+  const navigate = useNavigate()
+  const today = localDate()
+  const { settings, targets, data } = useDayContext(today)
+  const log = useDayLog(today)
+  if (!data || !log) return null
+  const weekday = (new Date().getDay() + 6) % 7
+  const r = settings.reminders
+  const trainedToday = data.day.some((w) => w.endedAt)
+  const lastEnd = Math.max(0, ...data.day.map((w) => w.endedAt ?? 0))
+  const justTrained = lastEnd > 0 && Date.now() - lastEnd < 2 * 3600000
+  const eaten = sumNutrients(log)
+  const items: React.ReactNode[] = []
+
+  if (r?.trainingDays.includes(weekday) && !trainedToday) {
+    items.push(
+      <button key="train" className="nudge" onClick={() => onStart(next)}>
+        <span className="nudge__icon"><CalendarCheck size={18} /></span>
+        <span style={{ flex: 1 }}>
+          <b>Heute ist Trainingstag</b>
+          <small>{next ? `${next.name} · geplant ${r.trainingTime} Uhr` : `Geplant ${r.trainingTime} Uhr`}</small>
+        </span>
+        <Play size={18} color="var(--accent)" />
+      </button>,
+    )
+  }
+  if (targets) {
+    const kcalLeft = Math.round(targets.kcal - eaten.kcal)
+    const protLeft = Math.round(targets.protein - eaten.protein)
+    items.push(
+      <button key="food" className="nudge" onClick={() => navigate('/nutrition')}>
+        <span className="nudge__icon"><Apple size={18} /></span>
+        <span style={{ flex: 1 }}>
+          <b>
+            {justTrained && protLeft > 15
+              ? 'Jetzt Eiweiß nach dem Training'
+              : kcalLeft >= 0
+                ? `Noch ${formatNumber(kcalLeft)} kcal heute`
+                : `${formatNumber(-kcalLeft)} kcal über dem Ziel`}
+          </b>
+          <small>
+            {protLeft > 0 ? `${formatNumber(protLeft)} g Eiweiß offen` : 'Eiweißziel erreicht ✓'} · {formatNumber(Math.round(eaten.kcal))} / {formatNumber(targets.kcal)} kcal
+          </small>
+        </span>
+        <ChevronRight size={18} color="var(--text-3)" />
+      </button>,
+    )
+  } else {
+    items.push(
+      <button key="setup" className="nudge" onClick={() => navigate('/nutrition/setup')}>
+        <span className="nudge__icon"><Apple size={18} /></span>
+        <span style={{ flex: 1 }}>
+          <b>Kalorienbedarf berechnen</b>
+          <small>Größe, Alter & Aktivität – dann passt Setlist Essen und Training aneinander an</small>
+        </span>
+        <ChevronRight size={18} color="var(--text-3)" />
+      </button>,
+    )
+  }
+  return <Section>{items}</Section>
 }

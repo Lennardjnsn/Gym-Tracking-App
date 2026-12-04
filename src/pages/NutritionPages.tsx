@@ -1,0 +1,727 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import {
+  Barcode, Camera, ChevronLeft, ChevronRight, Copy, Flame, Lightbulb, Loader2, MessageSquareText, Plus, Search, Settings2, Zap,
+} from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { BarcodeScanner } from '../components/BarcodeScanner'
+import { NutrientForm, NutrientLine, PortionSheet, ReviewSheet, type ReviewItem, itemNutrients, toReviewItems } from '../components/FoodSheets'
+import { SwipeToDelete } from '../components/SwipeToDelete'
+import { useToast } from '../components/toast'
+import { LargeTitle, Row, Section, Segmented, Sheet, TopBar } from '../components/ui'
+import { dateToTime, localDate, setWeight, useWeightEntries } from '../db/body'
+import { db } from '../db/db'
+import {
+  copyMeal, deleteEntry, logFood, logItems, quickAdd, saveCustomFood, updateEntry, useDayLog, useMyFoods, useRecentFoods,
+} from '../db/food'
+import { updateSettings, useSettings } from '../db/settings'
+import type { ActivityLevel, Food, FoodLogEntry, Goal, MealType, Nutrients, Sex, TrainingProfile } from '../db/types'
+import { useActiveWorkout } from '../db/workouts'
+import { BUILTIN_FOODS, matchFood } from '../lib/foods'
+import { formatNumber } from '../lib/format'
+import { adviseMeal, usualTrainingHour } from '../lib/mealAdvice'
+import {
+  ACTIVITY_LABELS, bmr, byMeal, dayTargets, GOAL_KCAL, GOAL_PROTEIN, MEALS, mealForTime, missingForTargets, sumNutrients, workoutKcal,
+} from '../lib/nutrition'
+import { lookupBarcode, searchProducts } from '../lib/openFoodFacts'
+import { GOAL_LABELS } from '../lib/planGenerator'
+
+const dayFmt = new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })
+
+function shiftDate(date: string, days: number) {
+  const d = new Date(dateToTime(date))
+  d.setDate(d.getDate() + days)
+  return localDate(d)
+}
+
+function dayLabel(date: string) {
+  const today = localDate()
+  if (date === today) return 'Heute'
+  if (date === shiftDate(today, -1)) return 'Gestern'
+  return dayFmt.format(dateToTime(date))
+}
+
+/** Everything needed for a day's targets: weight, training calories, workouts. */
+export function useDayContext(date: string) {
+  const settings = useSettings()
+  const weights = useWeightEntries()
+  const weightKg = weights?.find((w) => w.date <= date)?.weightKg ?? weights?.[weights.length - 1]?.weightKg ?? settings.profile?.bodyWeightKg
+  const data = useLiveQuery(async () => {
+    const start = dateToTime(date) - 12 * 3600000
+    const end = start + 24 * 3600000
+    const [day, recent, exList] = await Promise.all([
+      db.workouts.where('startedAt').between(start, end).toArray(),
+      db.workouts.orderBy('startedAt').reverse().limit(30).toArray(),
+      db.exercises.toArray(),
+    ])
+    return { day, recent: recent.reverse(), exercises: new Map(exList.map((e) => [e.id, e])) }
+  }, [date])
+  const trainingKcal = data && weightKg ? data.day.reduce((s, w) => s + workoutKcal(w, data.exercises, weightKg), 0) : 0
+  const targets = weightKg ? dayTargets(settings, weightKg, trainingKcal) : null
+  return { settings, weightKg, targets, trainingKcal, data }
+}
+
+// ───────────────────────── Day view ─────────────────────────
+
+export function NutritionPage() {
+  const navigate = useNavigate()
+  const toast = useToast()
+  const [params, setParams] = useSearchParams()
+  const date = params.get('date') ?? localDate()
+  const today = localDate()
+  const isToday = date === today
+  const setDate = (d: string) => setParams(d === today ? {} : { date: d }, { replace: true })
+  const log = useDayLog(date)
+  const myFoods = useMyFoods()
+  const active = useActiveWorkout()
+  const { settings, weightKg, targets, trainingKcal, data } = useDayContext(date)
+  const [editing, setEditing] = useState<FoodLogEntry | null>(null)
+  const [copyFrom, setCopyFrom] = useState<MealType | null>(null)
+
+  const eaten = useMemo(() => sumNutrients(log ?? []), [log])
+  const meals = useMemo(() => byMeal(log ?? []), [log])
+  const remaining: Nutrients | null = targets
+    ? { kcal: targets.kcal - eaten.kcal, protein: targets.protein - eaten.protein, carbs: targets.carbs - eaten.carbs, fat: targets.fat - eaten.fat }
+    : null
+
+  const advice = useMemo(() => {
+    if (!isToday || !targets || !remaining || !weightKg || !data || settings.nutrition?.tips === false) return null
+    const finished = data.day.filter((w) => w.endedAt)
+    return adviseMeal({
+      now: new Date(),
+      goal: settings.profile!.goal,
+      weightKg,
+      remaining,
+      target: targets,
+      eatenToday: eaten,
+      lastWorkout: finished[finished.length - 1],
+      activeWorkout: !!active,
+      usualHour: usualTrainingHour(data.recent),
+      trainedToday: data.day.length > 0,
+      myFoods: myFoods ?? [],
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isToday, targets?.kcal, eaten.kcal, eaten.protein, data, active?.id, myFoods?.length])
+
+  const add = (meal: MealType) => navigate(`/nutrition/add?meal=${meal}&date=${date}`)
+
+  return (
+    <main className="screen">
+      <LargeTitle
+        title="Ernährung"
+        action={
+          <button className="icon-btn" aria-label="Bedarf & Ziele" onClick={() => navigate('/nutrition/setup')}>
+            <Settings2 size={22} />
+          </button>
+        }
+      />
+      <div className="day-switch">
+        <button className="icon-btn" aria-label="Vorheriger Tag" onClick={() => setDate(shiftDate(date, -1))}>
+          <ChevronLeft size={22} />
+        </button>
+        <button className="day-switch__label" onClick={() => setDate(today)}>
+          {dayLabel(date)}
+        </button>
+        <button className="icon-btn" aria-label="Nächster Tag" disabled={isToday} onClick={() => setDate(shiftDate(date, 1))}>
+          <ChevronRight size={22} />
+        </button>
+      </div>
+
+      {targets && remaining ? (
+        <DaySummary eaten={eaten} targets={targets} remaining={remaining} trainingKcal={trainingKcal} />
+      ) : (
+        <button className="card onb-card" onClick={() => navigate('/nutrition/setup')}>
+          <Flame size={24} />
+          <div style={{ flex: 1, textAlign: 'left' }}>
+            <div style={{ fontWeight: 700 }}>Kalorienbedarf berechnen</div>
+            <div className="hint" style={{ fontSize: 14 }}>
+              Mit {missingForTargets({ ...settings.profile!, bodyWeightKg: weightKg }).join(', ') || 'deinen Daten'} berechnet Setlist deinen Grundumsatz und deine Ziele.
+            </div>
+          </div>
+          <ChevronRight size={20} />
+        </button>
+      )}
+
+      {advice && (
+        <Section>
+          <div className="advice">
+            <div className="advice__head">
+              <Lightbulb size={18} />
+              <b>{advice.title}</b>
+            </div>
+            <p>{advice.text}</p>
+            {advice.suggestions.map((s, i) => (
+              <button
+                key={i}
+                className="advice__sugg"
+                onClick={async () => {
+                  const meal = mealForTime()
+                  for (const p of s.parts) await logFood(p.food, p.grams, meal, date)
+                  toast('Eingetragen')
+                }}
+              >
+                <span style={{ flex: 1, textAlign: 'left' }}>
+                  {s.parts.map((p) => `${formatNumber(p.grams)} g ${p.food.name}`).join(' + ')}
+                  <small>
+                    {formatNumber(Math.round(s.total.kcal))} kcal · {formatNumber(Math.round(s.total.protein))} g Eiweiß
+                  </small>
+                </span>
+                <Plus size={18} />
+              </button>
+            ))}
+          </div>
+        </Section>
+      )}
+
+      {MEALS.map((m) => {
+        const items = meals[m.id]
+        const sum = sumNutrients(items)
+        return (
+          <Section
+            key={m.id}
+            title={
+              <>
+                {m.label}
+                {items.length > 0 && <span className="section__meta"> · {formatNumber(Math.round(sum.kcal))} kcal</span>}
+              </>
+            }
+            aside={
+              items.length === 0 ? (
+                <button className="section__action" onClick={() => setCopyFrom(m.id)}>
+                  <Copy size={14} /> Wie gestern
+                </button>
+              ) : undefined
+            }
+          >
+            <div className="list">
+              {items.map((e) => (
+                <SwipeToDelete key={e.id} onDelete={() => deleteEntry(e.id)}>
+                  <Row title={e.name} sub={<NutrientLine n={e} grams={e.grams || undefined} />} onClick={() => setEditing(e)} />
+                </SwipeToDelete>
+              ))}
+              <Row leading={<Plus size={20} />} title="Hinzufügen" variant="accent" onClick={() => add(m.id)} />
+            </div>
+          </Section>
+        )
+      })}
+
+      {targets && (
+        <p className="hint" style={{ fontSize: 13, textAlign: 'center', margin: '8px 16px 0' }}>
+          Grundumsatz {formatNumber(targets.bmr)} + Alltag {formatNumber(targets.everyday)}
+          {trainingKcal > 0 ? ` + Training ${formatNumber(trainingKcal)}` : ''}
+          {targets.fixed ? ' · festes Ziel' : targets.goalDelta ? ` ${targets.goalDelta > 0 ? '+' : '−'} ${formatNumber(Math.abs(targets.goalDelta))} Ziel` : ''} kcal
+        </p>
+      )}
+
+      <PortionSheet
+        entry={editing}
+        meal={editing?.meal ?? 'snack'}
+        onClose={() => setEditing(null)}
+        onSave={async (grams, meal) => {
+          if (editing) await updateEntry(editing, { grams: editing.grams > 0 ? grams : undefined, meal })
+          setEditing(null)
+        }}
+        onDelete={async () => {
+          if (editing) await deleteEntry(editing.id)
+          setEditing(null)
+        }}
+      />
+      <Sheet open={!!copyFrom} onClose={() => setCopyFrom(null)}>
+        <div className="stack" style={{ paddingTop: 8 }}>
+          <div style={{ textAlign: 'center', fontWeight: 600, fontSize: 17 }}>
+            {MEALS.find((m) => m.id === copyFrom)?.label} von gestern übernehmen?
+          </div>
+          <button
+            className="btn btn--primary btn--block"
+            onClick={async () => {
+              const n = copyFrom ? await copyMeal(shiftDate(date, -1), copyFrom, date) : 0
+              setCopyFrom(null)
+              toast(n ? `${n} ${n === 1 ? 'Eintrag' : 'Einträge'} übernommen` : 'Gestern war nichts eingetragen')
+            }}
+          >
+            Übernehmen
+          </button>
+          <button className="btn btn--block" onClick={() => setCopyFrom(null)}>
+            Abbrechen
+          </button>
+        </div>
+      </Sheet>
+    </main>
+  )
+}
+
+function MacroBar({ label, value, target, color }: { label: string; value: number; target: number; color: string }) {
+  const frac = target > 0 ? value / target : 0
+  return (
+    <div className="mbar">
+      <div className="mbar__head">
+        <span>{label}</span>
+        <span>
+          <b>{formatNumber(Math.round(value))}</b> / {formatNumber(target)} g
+        </span>
+      </div>
+      <div className="mbar__track">
+        <div style={{ width: `${Math.min(100, frac * 100)}%`, background: color }} />
+      </div>
+    </div>
+  )
+}
+
+function DaySummary({ eaten, targets, remaining, trainingKcal }: { eaten: Nutrients; targets: Nutrients; remaining: Nutrients; trainingKcal: number }) {
+  const size = 132
+  const r = size / 2 - 9
+  const c = 2 * Math.PI * r
+  const frac = Math.min(1, eaten.kcal / Math.max(1, targets.kcal))
+  const over = remaining.kcal < 0
+  return (
+    <div className="card day-summary">
+      <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${Math.round(eaten.kcal)} von ${targets.kcal} kcal`}>
+          <circle cx={size / 2} cy={size / 2} r={r} className="ring__track" style={{ strokeWidth: 11 }} />
+          {frac > 0 && (
+            <circle
+              cx={size / 2}
+              cy={size / 2}
+              r={r}
+              className="ring__fill"
+              style={{ strokeWidth: 11, stroke: over ? 'var(--warning)' : undefined }}
+              strokeDasharray={`${c * frac} ${c}`}
+              transform={`rotate(-90 ${size / 2} ${size / 2})`}
+            />
+          )}
+          <text x="50%" y="46%" textAnchor="middle" className="ring__text" style={{ fontSize: 26 }}>
+            {formatNumber(Math.abs(Math.round(remaining.kcal)))}
+          </text>
+          <text x="50%" y="64%" textAnchor="middle" className="ring__sub">
+            {over ? 'kcal drüber' : 'kcal übrig'}
+          </text>
+        </svg>
+        <div style={{ flex: 1, minWidth: 0 }} className="stack">
+          <div className="kcal-row">
+            <span>Ziel</span>
+            <b>{formatNumber(targets.kcal)}</b>
+          </div>
+          <div className="kcal-row">
+            <span>Gegessen</span>
+            <b>{formatNumber(Math.round(eaten.kcal))}</b>
+          </div>
+          {trainingKcal > 0 && (
+            <div className="kcal-row kcal-row--accent">
+              <span>
+                <Flame size={14} /> Training
+              </span>
+              <b>+{formatNumber(trainingKcal)}</b>
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="stack" style={{ marginTop: 14, gap: 10 }}>
+        <MacroBar label="Eiweiß" value={eaten.protein} target={targets.protein} color="var(--accent)" />
+        <MacroBar label="Kohlenhydrate" value={eaten.carbs} target={targets.carbs} color="var(--macro-carbs)" />
+        <MacroBar label="Fett" value={eaten.fat} target={targets.fat} color="var(--macro-fat)" />
+      </div>
+    </div>
+  )
+}
+
+// ───────────────────────── Add food ─────────────────────────
+
+export function AddFoodPage() {
+  const navigate = useNavigate()
+  const toast = useToast()
+  const [params] = useSearchParams()
+  const date = params.get('date') ?? localDate()
+  const [meal, setMeal] = useState<MealType>((params.get('meal') as MealType) ?? mealForTime())
+  const [query, setQuery] = useState('')
+  const [online, setOnline] = useState<{ q: string; foods: Food[]; loading: boolean; error?: string }>({ q: '', foods: [], loading: false })
+  const recent = useRecentFoods(40)
+  const mine = useMyFoods()
+  const [portion, setPortion] = useState<Food | null>(null)
+  const [scan, setScan] = useState(false)
+  const [form, setForm] = useState<null | { kind: 'custom' | 'quick'; barcode?: string }>(null)
+  const [describe, setDescribe] = useState(false)
+  const [describeText, setDescribeText] = useState('')
+  const [analyzing, setAnalyzing] = useState(false)
+  const [review, setReview] = useState<{ items: ReviewItem[]; note?: string; photoUrl?: string } | null>(null)
+  const photoInput = useRef<HTMLInputElement>(null)
+  const mealLabel = MEALS.find((m) => m.id === meal)!.label
+
+  // local results: own/recent foods first, then built-in
+  const local = useMemo(() => {
+    if (!query.trim()) return []
+    const own = (mine ?? []).filter((f) => matchFood(f, query)).sort((a, b) => b.useCount - a.useCount)
+    const ids = new Set(own.map((f) => f.id))
+    return [...own, ...BUILTIN_FOODS.filter((f) => !ids.has(f.id) && matchFood(f, query))].slice(0, 30)
+  }, [query, mine])
+
+  // online search (debounced)
+  useEffect(() => {
+    const q = query.trim()
+    if (q.length < 3) return setOnline({ q: '', foods: [], loading: false })
+    const ctrl = new AbortController()
+    const t = setTimeout(async () => {
+      setOnline({ q, foods: [], loading: true })
+      try {
+        setOnline({ q, foods: await searchProducts(q, ctrl.signal), loading: false })
+      } catch (e) {
+        if (!ctrl.signal.aborted) setOnline({ q, foods: [], loading: false, error: e instanceof Error ? e.message : 'Fehler' })
+      }
+    }, 450)
+    return () => {
+      clearTimeout(t)
+      ctrl.abort()
+    }
+  }, [query])
+
+  const onCode = useCallback(
+    async (code: string) => {
+      setScan(false)
+      const known = await db.foods.where('barcode').equals(code).first()
+      if (known) return setPortion(known)
+      toast('Produkt wird gesucht …')
+      try {
+        const f = await lookupBarcode(code)
+        if (f) setPortion(f)
+        else {
+          toast('Produkt nicht gefunden – lege es einmal selbst an')
+          setForm({ kind: 'custom', barcode: code })
+        }
+      } catch (e) {
+        toast(e instanceof Error ? e.message : 'Fehler bei der Suche')
+      }
+    },
+    [toast],
+  )
+
+  const runAnalysis = async (input: { photo?: File; text?: string }) => {
+    setAnalyzing(true)
+    try {
+      const { analyzeMeal, getApiKey } = await import('../lib/ai')
+      if (!getApiKey()) {
+        toast('Für die KI-Erkennung bitte erst den Schlüssel im Profil eintragen')
+        navigate('/profile/ai')
+        return
+      }
+      const res = await analyzeMeal(input)
+      setReview({ items: toReviewItems(res), note: res.note, photoUrl: input.photo ? URL.createObjectURL(input.photo) : undefined })
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Analyse fehlgeschlagen')
+    } finally {
+      setAnalyzing(false)
+    }
+  }
+
+  const done = (text = 'Eingetragen') => {
+    toast(text)
+    navigate(-1)
+  }
+
+  const list = query.trim() ? local : (recent ?? [])
+
+  return (
+    <main className="screen">
+      <TopBar back="Ernährung" backTo="/nutrition" title={mealLabel} />
+      <div style={{ marginBottom: 12 }}>
+        <Segmented value={meal} onChange={setMeal} options={MEALS.map((m) => ({ value: m.id, label: m.label.replace('essen', '').replace('Frühstück', 'Früh') }))} />
+      </div>
+
+      <div className="add-actions">
+        <button onClick={() => photoInput.current?.click()} disabled={analyzing}>
+          <Camera size={24} />
+          Foto
+        </button>
+        <button onClick={() => setScan(true)}>
+          <Barcode size={24} />
+          Barcode
+        </button>
+        <button onClick={() => setDescribe(true)} disabled={analyzing}>
+          <MessageSquareText size={24} />
+          Beschreiben
+        </button>
+        <button onClick={() => setForm({ kind: 'quick' })}>
+          <Zap size={24} />
+          Schnell
+        </button>
+      </div>
+
+      {analyzing && (
+        <div className="card analyzing">
+          <Loader2 size={22} className="spin" /> Mahlzeit wird analysiert …
+        </div>
+      )}
+
+      <label className="search" style={{ marginTop: 16 }}>
+        <Search size={18} />
+        <input type="search" placeholder="Lebensmittel oder Produkt suchen" value={query} onChange={(e) => setQuery(e.target.value)} enterKeyHint="search" />
+      </label>
+
+      <Section title={query.trim() ? 'Treffer' : 'Zuletzt gegessen'}>
+        {list.length > 0 ? (
+          <div className="list">
+            {list.map((f) => (
+              <Row key={f.id} title={f.name} sub={foodSub(f)} chevron onClick={() => setPortion(f)} />
+            ))}
+          </div>
+        ) : (
+          <p className="hint" style={{ margin: '0 4px', fontSize: 14 }}>
+            {query.trim() ? 'Nichts in deinen Lebensmitteln gefunden.' : 'Hier erscheinen die Lebensmittel, die du zuletzt eingetragen hast.'}
+          </p>
+        )}
+      </Section>
+
+      {query.trim().length >= 3 && (
+        <Section title="Produkte (Open Food Facts)">
+          {online.loading ? (
+            <p className="hint" style={{ margin: '0 4px' }}>
+              <Loader2 size={14} className="spin" /> Suche …
+            </p>
+          ) : online.error ? (
+            <p className="hint" style={{ margin: '0 4px' }}>{online.error}</p>
+          ) : online.foods.length ? (
+            <div className="list">
+              {online.foods.map((f) => (
+                <Row key={f.id} title={f.name} sub={foodSub(f)} chevron onClick={() => setPortion(f)} />
+              ))}
+            </div>
+          ) : (
+            <p className="hint" style={{ margin: '0 4px' }}>Keine Produkte gefunden.</p>
+          )}
+        </Section>
+      )}
+
+      <Section>
+        <div className="list">
+          <Row leading={<Plus size={20} />} title="Eigenes Lebensmittel anlegen" variant="accent" onClick={() => setForm({ kind: 'custom' })} />
+        </div>
+      </Section>
+
+      <input
+        ref={photoInput}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (f) runAnalysis({ photo: f })
+        }}
+      />
+
+      <PortionSheet
+        food={portion}
+        meal={meal}
+        onClose={() => setPortion(null)}
+        onSave={async (grams, m) => {
+          if (portion) await logFood(portion, grams, m, date)
+          setPortion(null)
+          done()
+        }}
+      />
+      <BarcodeScanner open={scan} onClose={() => setScan(false)} onCode={onCode} />
+      <NutrientForm
+        open={!!form}
+        title={form?.kind === 'quick' ? 'Schnell erfassen' : 'Eigenes Lebensmittel'}
+        perHundred={form?.kind === 'custom'}
+        onClose={() => setForm(null)}
+        onSave={async (name, n, servingG) => {
+          if (form?.kind === 'quick') {
+            await quickAdd(name, n, meal, date)
+            setForm(null)
+            return done()
+          }
+          const f = await saveCustomFood({ name, per100: n, servingG, barcode: form?.barcode })
+          setForm(null)
+          setPortion(f)
+        }}
+      />
+      <Sheet open={describe} onClose={() => setDescribe(false)} title="Mahlzeit beschreiben">
+        <div className="stack">
+          <div className="list">
+            <div className="field field--stacked">
+              <textarea
+                autoFocus
+                placeholder="z. B. 2 Rühreier mit Toast und ein Glas O-Saft"
+                value={describeText}
+                onChange={(e) => setDescribeText(e.target.value)}
+              />
+            </div>
+          </div>
+          <button
+            className="btn btn--primary btn--block"
+            disabled={!describeText.trim()}
+            onClick={() => {
+              setDescribe(false)
+              runAnalysis({ text: describeText })
+            }}
+          >
+            Analysieren
+          </button>
+          <p className="hint" style={{ fontSize: 12, margin: 0, textAlign: 'center' }}>Die KI zerlegt deine Beschreibung in Zutaten mit Mengen.</p>
+        </div>
+      </Sheet>
+      <ReviewSheet
+        items={review?.items ?? null}
+        note={review?.note}
+        photoUrl={review?.photoUrl}
+        meal={meal}
+        onChange={(items) => setReview((r) => (r ? { ...r, items } : r))}
+        onClose={() => setReview(null)}
+        onSave={async (m) => {
+          const items = review!.items.filter((i) => i.on).map((i) => ({ name: i.name, grams: i.grams, nutrients: itemNutrients(i) }))
+          await logItems(items, m, date)
+          setReview(null)
+          setDescribeText('')
+          done(`${items.length} ${items.length === 1 ? 'Eintrag' : 'Einträge'} gespeichert`)
+        }}
+      />
+    </main>
+  )
+}
+
+function foodSub(f: Food) {
+  const per = f.servingG ? `${f.servingName ?? 'Portion'} ${formatNumber(f.servingG)} g` : '100 g'
+  const factor = (f.servingG ?? 100) / 100
+  return `${f.brand ? `${f.brand} · ` : ''}${per} · ${formatNumber(Math.round(f.per100.kcal * factor))} kcal · E ${formatNumber(Math.round(f.per100.protein * factor))} g`
+}
+
+// ───────────────────────── Setup (BMR & targets) ─────────────────────────
+
+const DEFAULT_PROFILE: TrainingProfile = { goal: 'fitness', experience: 'beginner', daysPerWeek: 3, sessionMinutes: 60, equipment: 'gym', focus: [] }
+
+export function NutritionSetupPage() {
+  const navigate = useNavigate()
+  const toast = useToast()
+  const settings = useSettings()
+  const weights = useWeightEntries()
+  const latestWeight = weights?.[0]?.weightKg ?? settings.profile?.bodyWeightKg
+  const [p, setP] = useState<TrainingProfile | null>(null)
+  const [weight, setWeightStr] = useState('')
+  const [proteinPerKg, setProteinPerKg] = useState<number | undefined>(undefined)
+  const [kcalOverride, setKcalOverride] = useState('')
+  const [tips, setTips] = useState(true)
+
+  useEffect(() => {
+    if (p || weights === undefined) return
+    setP({ ...DEFAULT_PROFILE, activity: 'light', ...settings.profile })
+    setWeightStr(latestWeight ? formatNumber(latestWeight) : '')
+    setProteinPerKg(settings.nutrition?.proteinPerKg)
+    setKcalOverride(settings.nutrition?.kcalOverride ? String(settings.nutrition.kcalOverride) : '')
+    setTips(settings.nutrition?.tips !== false)
+  }, [settings, weights, latestWeight, p])
+
+  if (!p) return null
+  const w = Number(weight.replace(',', '.')) || 0
+  const set = (patch: Partial<TrainingProfile>) => setP({ ...p, ...patch })
+  const complete = !missingForTargets({ ...p, bodyWeightKg: w || undefined }).length
+  const preview = complete
+    ? dayTargets({ ...settings, profile: { ...p, bodyWeightKg: w }, nutrition: { tips, proteinPerKg, kcalOverride: Number(kcalOverride) || undefined } }, w, 0)
+    : null
+  const proteinFactor = proteinPerKg ?? GOAL_PROTEIN[p.goal]
+
+  const save = async () => {
+    await updateSettings({ profile: { ...p, bodyWeightKg: w || p.bodyWeightKg }, nutrition: { tips, proteinPerKg, kcalOverride: Number(kcalOverride) || undefined } })
+    if (w && w !== latestWeight) await setWeight(localDate(), w)
+    toast('Gespeichert')
+    navigate(-1)
+  }
+
+  const year = new Date().getFullYear()
+  return (
+    <main className="screen">
+      <TopBar back="Ernährung" backTo="/nutrition" title="Bedarf & Ziele" right={<button className="topbar__btn" onClick={save}>Sichern</button>} />
+
+      <Section title="Über dich" footer="Bleibt nur auf deinem iPhone. Wird für den Grundumsatz (Mifflin-St Jeor) gebraucht.">
+        <div className="list">
+          <div className="field" style={{ padding: '8px 14px' }}>
+            <div style={{ flex: 1 }}>
+              <Segmented<Sex> value={p.sex ?? ('' as Sex)} onChange={(sex) => set({ sex })} options={[{ value: 'male', label: 'Männlich' }, { value: 'female', label: 'Weiblich' }]} />
+            </div>
+          </div>
+          <label className="field">
+            <span className="field__label">Geburtsjahr</span>
+            <input inputMode="numeric" placeholder="z. B. 1998" value={p.birthYear ?? ''} onChange={(e) => { const v = Number(e.target.value.replace(/\D/g, '').slice(0, 4)); set({ birthYear: v >= 1920 && v <= year - 10 ? v : (v || undefined) }) }} />
+          </label>
+          <label className="field">
+            <span className="field__label">Größe</span>
+            <input inputMode="numeric" placeholder="180" value={p.heightCm ?? ''} onChange={(e) => set({ heightCm: Number(e.target.value.replace(/\D/g, '').slice(0, 3)) || undefined })} />
+            <span className="field__suffix">cm</span>
+          </label>
+          <label className="field">
+            <span className="field__label">Gewicht</span>
+            <input inputMode="decimal" placeholder="80" value={weight} onChange={(e) => setWeightStr(e.target.value.replace(/[^\d,.]/g, ''))} />
+            <span className="field__suffix">kg</span>
+          </label>
+        </div>
+      </Section>
+
+      <Section title="Alltag (ohne Training)" footer="Dein Training rechnet Setlist an Trainingstagen automatisch dazu.">
+        <div className="stack">
+          {(Object.keys(ACTIVITY_LABELS) as ActivityLevel[]).map((a) => (
+            <button key={a} className={`choice${(p.activity ?? 'light') === a ? ' active' : ''}`} onClick={() => set({ activity: a })}>
+              <div style={{ flex: 1, textAlign: 'left' }}>
+                <div style={{ fontWeight: 600 }}>{ACTIVITY_LABELS[a].title}</div>
+                <div className="hint" style={{ fontSize: 14 }}>{ACTIVITY_LABELS[a].text}</div>
+              </div>
+            </button>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Ziel">
+        <div className="stack">
+          {(Object.keys(GOAL_KCAL) as Goal[]).map((goal) => (
+            <button key={goal} className={`choice${p.goal === goal ? ' active' : ''}`} onClick={() => set({ goal })}>
+              <div style={{ flex: 1, textAlign: 'left' }}>
+                <div style={{ fontWeight: 600 }}>{GOAL_LABELS[goal].title}</div>
+                <div className="hint" style={{ fontSize: 14 }}>{GOAL_KCAL[goal].text}</div>
+              </div>
+            </button>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Feinjustierung">
+        <div className="list">
+          <div className="field">
+            <span className="field__label" style={{ flex: 1 }}>Eiweiß pro kg</span>
+            <span className="stepper">
+              <button aria-label="Weniger" onClick={() => setProteinPerKg(Math.max(1.2, Math.round((proteinFactor - 0.1) * 10) / 10))}>−</button>
+              <span className="stepper__value">{formatNumber(proteinFactor)} g</span>
+              <button aria-label="Mehr" onClick={() => setProteinPerKg(Math.min(3, Math.round((proteinFactor + 0.1) * 10) / 10))}>+</button>
+            </span>
+          </div>
+          <label className="field">
+            <span className="field__label">Festes Kalorienziel</span>
+            <input inputMode="numeric" placeholder="automatisch" value={kcalOverride} onChange={(e) => setKcalOverride(e.target.value.replace(/\D/g, '').slice(0, 4))} />
+            <span className="field__suffix">kcal</span>
+          </label>
+          <label className="field">
+            <span className="field__label" style={{ flex: 1 }}>Essens-Tipps anzeigen</span>
+            <input type="checkbox" checked={tips} onChange={(e) => setTips(e.target.checked)} style={{ flex: 'none', width: 22, height: 22 }} />
+          </label>
+        </div>
+      </Section>
+
+      {preview ? (
+        <Section title="Dein Bedarf">
+          <div className="card">
+            <div className="kcal-row"><span>Grundumsatz</span><b>{formatNumber(bmr(p, w))} kcal</b></div>
+            <div className="kcal-row"><span>+ Alltag</span><b>{formatNumber(preview.everyday)} kcal</b></div>
+            {!preview.fixed && <div className="kcal-row"><span>{preview.goalDelta >= 0 ? '+' : '−'} Ziel</span><b>{formatNumber(Math.abs(preview.goalDelta))} kcal</b></div>}
+            <div className="kcal-row kcal-row--total"><span>Tagesziel (ohne Training)</span><b>{formatNumber(preview.kcal)} kcal</b></div>
+            <div className="hint" style={{ fontSize: 14, marginTop: 8 }}>
+              Eiweiß {preview.protein} g · Kohlenhydrate {preview.carbs} g · Fett {preview.fat} g
+            </div>
+            {preview.belowBmr && (
+              <div style={{ color: 'var(--warning)', fontSize: 14, marginTop: 8 }}>Das Ziel liegt unter deinem Grundumsatz – das ist auf Dauer zu wenig.</div>
+            )}
+          </div>
+        </Section>
+      ) : (
+        <p className="hint" style={{ textAlign: 'center' }}>Fülle Geschlecht, Geburtsjahr, Größe und Gewicht aus.</p>
+      )}
+
+      <button className="btn btn--primary btn--block" onClick={save} style={{ marginTop: 8 }}>Speichern</button>
+    </main>
+  )
+}

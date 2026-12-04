@@ -10,6 +10,8 @@ import { ExerciseFormPage } from './pages/ExerciseFormPage'
 import { ArchivedExercisesPage, ExercisesPage } from './pages/ExercisesPage'
 import { BodyWeightPage, StatsPage } from './pages/StatsPage'
 import { ProgramDetailPage, ProgramsPage } from './pages/ProgramPages'
+import { AddFoodPage, NutritionPage, NutritionSetupPage } from './pages/NutritionPages'
+import { AiSettingsPage, RemindersPage } from './pages/ProfilePage'
 import { HistoryPage, WorkoutDetailPage } from './pages/HistoryPages'
 import { ActiveWorkoutBanner, TrainingPage } from './pages/TrainingPage'
 import { WorkoutEditPage, WorkoutPage } from './pages/WorkoutPage'
@@ -46,12 +48,12 @@ function Shell() {
   useApplyTheme()
   const { pathname, search } = useLocation()
   const showTabs = pathname !== '/onboarding'
-  const showBanner = showTabs && pathname !== '/training' && pathname !== '/workout' && !pathname.endsWith('/edit')
+  const showBanner = showTabs && pathname !== '/training' && pathname !== '/workout' && !pathname.endsWith('/edit') && pathname !== '/nutrition/add'
 
   useEffect(() => {
     window.scrollTo(0, 0)
     // forms are not worth returning to – remember the screen behind them instead
-    if (!/\/(new|edit)$/.test(pathname)) lastPathByTab.set(tabFor(pathname), pathname + search)
+    if (!/\/(new|edit|add|setup)$/.test(pathname)) lastPathByTab.set(tabFor(pathname), pathname + search)
   }, [pathname, search])
 
   return (
@@ -70,6 +72,11 @@ function Shell() {
         <Route path="/exercises/archived" element={<ArchivedExercisesPage />} />
         <Route path="/exercises/:id" element={<ExerciseDetailPage />} />
         <Route path="/exercises/:id/edit" element={<ExerciseFormPage />} />
+        <Route path="/nutrition" element={<NutritionPage />} />
+        <Route path="/nutrition/add" element={<AddFoodPage />} />
+        <Route path="/nutrition/setup" element={<NutritionSetupPage />} />
+        <Route path="/profile/ai" element={<AiSettingsPage />} />
+        <Route path="/profile/reminders" element={<RemindersPage />} />
         <Route path="/stats" element={<StatsPage />} />
         <Route path="/stats/body" element={<BodyWeightPage />} />
         <Route path="/programs" element={<ProgramsPage />} />

@@ -1,11 +1,11 @@
-import { ChartColumn, CircleUser, Dumbbell, History, Library } from 'lucide-react'
+import { Apple, ChartColumn, CircleUser, Dumbbell, History } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { lastPathByTab, type TabRoot, tabFor } from '../lib/nav'
 
 const TABS: { to: TabRoot; label: string; Icon: typeof Dumbbell }[] = [
   { to: '/training', label: 'Training', Icon: Dumbbell },
+  { to: '/nutrition', label: 'Ernährung', Icon: Apple },
   { to: '/history', label: 'Verlauf', Icon: History },
-  { to: '/exercises', label: 'Übungen', Icon: Library },
   { to: '/stats', label: 'Statistik', Icon: ChartColumn },
   { to: '/profile', label: 'Profil', Icon: CircleUser },
 ]

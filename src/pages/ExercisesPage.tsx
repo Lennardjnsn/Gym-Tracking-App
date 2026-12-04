@@ -11,6 +11,7 @@ export function ExercisesPage() {
 
   return (
     <main className="screen">
+      <TopBar back="Training" backTo="/training" />
       <LargeTitle
         title="Übungen"
         action={

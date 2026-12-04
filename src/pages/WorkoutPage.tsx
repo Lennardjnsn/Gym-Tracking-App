@@ -26,6 +26,7 @@ import { RestTimerBar, useRestTimer } from '../components/RestTimer'
 import { ConfirmSheet, type ConfirmOptions, Row, Section, Sheet } from '../components/ui'
 import { db } from '../db/db'
 import { useSettings } from '../db/settings'
+import { nextTarget } from '../lib/progression'
 import type { Exercise, SetKind, Settings, Workout, WorkoutExercise, WorkoutSet } from '../db/types'
 import {
   addExercises,
@@ -319,6 +320,7 @@ function WorkoutEditor({ workout, mode }: { workout: Workout; mode: 'live' | 'ed
               ex={ex}
               trend={trends?.get(we.exerciseId) ?? []}
               previous={alignPrevious(we.sets, previous.get(we.exerciseId) ?? [])}
+              target={nextTarget(ex.type, previous.get(we.exerciseId) ?? [], we.repMin, we.repMax, settings.defaultWeightIncrementKg)?.text}
               onStartRest={() => rest.start(restFor(we, ex), ex.name)}
               showRpe={settings.showRpe}
               supersetPos={ssPos}
@@ -564,6 +566,8 @@ interface CardProps {
   we: WorkoutExercise
   ex: Exercise
   previous: (WorkoutSet | undefined)[]
+  /** Double-progression goal derived from last session */
+  target?: string
   trend: number[]
   showRpe: boolean
   supersetPos: 'first' | 'middle' | 'last' | null
@@ -582,6 +586,7 @@ function ExerciseCard({
   we,
   ex,
   previous,
+  target,
   trend,
   showRpe,
   supersetPos,
@@ -616,6 +621,7 @@ function ExerciseCard({
       </div>
       <div className="ex-card__meta">
         {supersetPos && <span className="badge badge--accent">Supersatz</span>}
+        {target && <span className="today-target">Heute: {target}</span>}
         {we.repMin !== undefined && (
           <span>
             Ziel {we.repMin}

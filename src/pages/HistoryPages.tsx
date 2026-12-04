@@ -1,17 +1,21 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { CalendarDays, Trash2, Trophy } from 'lucide-react'
+import { CalendarDays, Target, Trash2, TrendingUp, Trophy } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ConfirmSheet, EmptyState, LargeTitle, Row, Section, TopBar } from '../components/ui'
 import { useToast } from '../components/toast'
 import { db } from '../db/db'
-import type { Exercise } from '../db/types'
+import type { Exercise, Workout } from '../db/types'
+import type { Comparison } from '../lib/progression'
 import { deleteWorkout, getCompletedWorkouts, type PersonalRecord } from '../db/workouts'
 import { describeRoutineDiff, updateRoutineFromWorkout } from '../db/routines'
 import { workoutTotals } from '../lib/calc'
 import { formatSet } from '../lib/fields'
 import { formatDuration, formatNumber } from '../lib/format'
 import { useWorkoutReward } from '../lib/gamification'
+import { workoutKcal } from '../lib/nutrition'
+import { compareWithPrevious, nextTarget } from '../lib/progression'
+import { useSettings } from '../db/settings'
 import { badgeIcon } from '../components/Game'
 
 function useExerciseMap() {
@@ -106,6 +110,11 @@ export function WorkoutDetailPage() {
   const exercises = useExerciseMap()
   const [confirmDelete, setConfirmDelete] = useState(false)
   const reward = useWorkoutReward(state?.justFinished ? id : undefined)
+  const settings = useSettings()
+  const comparison = useLiveQuery(
+    async () => (workout && exercises.size ? compareWithPrevious(workout, exercises) : []),
+    [workout, exercises],
+  )
 
   if (workout === undefined) return null
   if (workout === null)
@@ -117,6 +126,7 @@ export function WorkoutDetailPage() {
     )
 
   const t = workoutTotals(workout, exercises)
+  const kcal = workoutKcal(workout, exercises, settings.profile?.bodyWeightKg ?? 75)
   const records = state?.records ?? []
 
   return (
@@ -171,11 +181,15 @@ export function WorkoutDetailPage() {
         {longDateFmt.format(workout.startedAt)} Uhr
       </p>
 
-      <div className="tiles">
+      <div className="tiles tiles--2">
         <Tile value={formatDuration(t.durationSec)} label="Dauer" />
         <Tile value={String(t.sets)} label="Sätze" />
         <Tile value={t.volumeKg ? formatVolume(t.volumeKg) : '–'} label="Volumen" />
+        <Tile value={kcal >= 5 ? `≈ ${formatNumber(kcal)}` : "–"} label="kcal verbrannt" />
       </div>
+
+      <SessionComparison comparison={comparison ?? []} names={exercises} />
+      <NextGoals workout={workout} exercises={exercises} increment={settings.defaultWeightIncrementKg} />
 
       {state?.askUpdatePlan && !planAnswered && !!planDiff?.length && (
         <div className="card" style={{ marginBottom: 20 }}>
@@ -288,6 +302,90 @@ export function WorkoutDetailPage() {
         }}
       />
     </main>
+  )
+}
+
+function SessionComparison({ comparison, names }: { comparison: Comparison[]; names: Map<string, Exercise> }) {
+  const withPrev = comparison.filter((c) => c.prev !== undefined)
+  if (!withPrev.length) return null
+  const better = withPrev.filter((c) => (c.delta ?? 0) > 0.005).length
+  return (
+    <Section title="Vergleich zum letzten Mal">
+      <div className="card cmp">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span className="nudge__icon">
+            <TrendingUp size={18} />
+          </span>
+          <div>
+            <b style={{ fontSize: 16 }}>
+              {better === 0 ? 'Solide gehalten' : `Besser in ${better} von ${withPrev.length} ${withPrev.length === 1 ? 'Übung' : 'Übungen'}`}
+            </b>
+            <div className="hint" style={{ fontSize: 13 }}>
+              {better === withPrev.length ? 'Jede Übung gesteigert – stark!' : 'Grau = letztes Mal, grün = heute'}
+            </div>
+          </div>
+        </div>
+        {withPrev.map((c) => {
+          const max = Math.max(c.now, c.prev ?? 0) || 1
+          const d = c.delta ?? 0
+          return (
+            <div key={c.exerciseId} className="cmp__ex">
+              <div className="cmp__title">
+                <span>{names.get(c.exerciseId)?.name}</span>
+                <span className={`cmp__delta${d > 0.005 ? ' up' : d < -0.005 ? ' down' : ''}`}>
+                  {d > 0.005 ? '▲' : d < -0.005 ? '▼' : '='} {formatNumber(Math.round(Math.abs(d) * 1000) / 10)} %
+                </span>
+              </div>
+              <div className="cmp__bar">
+                <span>Zuletzt</span>
+                <div>
+                  <i style={{ width: `${((c.prev ?? 0) / max) * 100}%` }} />
+                </div>
+                <b>{c.format(c.prev ?? 0)}</b>
+              </div>
+              <div className="cmp__bar now">
+                <span>Heute</span>
+                <div>
+                  <i style={{ width: `${(c.now / max) * 100}%` }} />
+                </div>
+                <b>{c.format(c.now)}</b>
+              </div>
+              <div className="hint" style={{ fontSize: 12 }}>
+                {c.label} · Bester Satz {c.bestNow}
+                {c.bestPrev ? ` (zuletzt ${c.bestPrev})` : ''}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </Section>
+  )
+}
+
+function NextGoals({ workout, exercises, increment }: { workout: Workout; exercises: Map<string, Exercise>; increment: number }) {
+  const goals = workout.exercises
+    .map((we) => {
+      const ex = exercises.get(we.exerciseId)
+      if (!ex) return null
+      const t = nextTarget(ex.type, we.sets, we.repMin, we.repMax, increment)
+      return t ? { id: we.id, name: ex.name, t } : null
+    })
+    .filter((g) => g !== null)
+  if (!goals.length) return null
+  return (
+    <Section title="Ziele fürs nächste Mal" footer="Doppelte Progression: erst Wiederholungen bis zum oberen Ziel steigern, dann Gewicht erhöhen. Im nächsten Training siehst du das Ziel direkt bei der Übung.">
+      <div className="card">
+        {goals.map((g) => (
+          <div key={g.id} className="next-goal">
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              {g.t.heavier ? <TrendingUp size={15} color="var(--accent)" /> : <Target size={15} color="var(--text-3)" />}
+              {g.name}
+            </span>
+            <b>{g.t.text}</b>
+          </div>
+        ))}
+      </div>
+    </Section>
   )
 }
 

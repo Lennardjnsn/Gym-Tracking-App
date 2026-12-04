@@ -1,0 +1,182 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { Download, Minus, Plus, Upload } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { ConfirmSheet, LargeTitle, Row, Section, Segmented, Toggle } from '../components/ui'
+import { useToast } from '../components/toast'
+import { type BackupSummary, exportBackup, parseBackup, restoreBackup } from '../db/backup'
+import { db } from '../db/db'
+import { updateSettings, useSettings } from '../db/settings'
+import type { ThemeSetting } from '../db/types'
+import { formatNumber, formatRest } from '../lib/format'
+
+const INCREMENTS = [0.5, 1, 1.25, 2, 2.5, 5]
+
+export function ProfilePage() {
+  const settings = useSettings()
+  const toast = useToast()
+  const fileInput = useRef<HTMLInputElement>(null)
+  const [restore, setRestore] = useState<{ run: () => Promise<void>; summary: BackupSummary } | null>(null)
+  const counts = useLiveQuery(
+    async () => ({ exercises: await db.exercises.count(), workouts: await db.workouts.count() }),
+    [],
+  )
+
+  const onExport = async () => {
+    const result = await exportBackup()
+    if (result === 'downloaded') toast('Backup heruntergeladen')
+    if (result === 'shared') toast('Backup gesichert')
+  }
+
+  const onFile = async (file: File | undefined) => {
+    if (!file) return
+    try {
+      const { backup, summary } = parseBackup(await file.text())
+      setRestore({ summary, run: () => restoreBackup(backup) })
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Backup konnte nicht gelesen werden')
+    } finally {
+      if (fileInput.current) fileInput.current.value = ''
+    }
+  }
+
+  const incIndex = INCREMENTS.indexOf(settings.defaultWeightIncrementKg)
+
+  return (
+    <main className="screen">
+      <LargeTitle title="Profil" />
+
+      <Section title="Darstellung">
+        <div className="list">
+          <div className="field" style={{ padding: '8px 14px' }}>
+            <div style={{ flex: 1 }}>
+              <Segmented<ThemeSetting>
+                value={settings.theme}
+                onChange={(theme) => updateSettings({ theme })}
+                options={[
+                  { value: 'dark', label: 'Dunkel' },
+                  { value: 'light', label: 'Hell' },
+                  { value: 'system', label: 'System' },
+                ]}
+              />
+            </div>
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Training" footer="Gilt für alle Übungen, bei denen du nichts Eigenes eingestellt hast.">
+        <div className="list">
+          <div className="field">
+            <span className="field__label" style={{ flex: 1 }}>
+              Einheit
+            </span>
+            <span className="row__value">kg</span>
+          </div>
+          <div className="field">
+            <span className="field__label" style={{ flex: 1 }}>
+              Gewichtsschritte
+            </span>
+            <span className="stepper">
+              <button
+                aria-label="Weniger"
+                onClick={() =>
+                  updateSettings({ defaultWeightIncrementKg: INCREMENTS[Math.max(0, (incIndex === -1 ? 4 : incIndex) - 1)] })
+                }
+              >
+                <Minus size={16} />
+              </button>
+              <span className="stepper__value">{formatNumber(settings.defaultWeightIncrementKg)} kg</span>
+              <button
+                aria-label="Mehr"
+                onClick={() =>
+                  updateSettings({
+                    defaultWeightIncrementKg: INCREMENTS[Math.min(INCREMENTS.length - 1, (incIndex === -1 ? 4 : incIndex) + 1)],
+                  })
+                }
+              >
+                <Plus size={16} />
+              </button>
+            </span>
+          </div>
+          <div className="field">
+            <span className="field__label" style={{ flex: 1 }}>
+              Standard-Pause
+            </span>
+            <span className="stepper">
+              <button
+                aria-label="Kürzer"
+                onClick={() => updateSettings({ defaultRestSec: Math.max(15, settings.defaultRestSec - 15) })}
+              >
+                <Minus size={16} />
+              </button>
+              <span className="stepper__value">{formatRest(settings.defaultRestSec)}</span>
+              <button
+                aria-label="Länger"
+                onClick={() => updateSettings({ defaultRestSec: Math.min(600, settings.defaultRestSec + 15) })}
+              >
+                <Plus size={16} />
+              </button>
+            </span>
+          </div>
+          <div className="field">
+            <span className="field__label" style={{ flex: 1 }}>
+              RPE / RIR erfassen
+            </span>
+            <Toggle label="RPE / RIR erfassen" on={settings.showRpe} onChange={(showRpe) => updateSettings({ showRpe })} />
+          </div>
+        </div>
+      </Section>
+
+      <Section
+        title="Daten & Backup"
+        footer="Deine Daten liegen nur auf diesem iPhone. Sichere regelmäßig ein Backup, z. B. in iCloud Drive."
+      >
+        <div className="list">
+          <Row leading={<Upload size={20} />} title="Backup exportieren" variant="accent" onClick={onExport} />
+          <Row
+            leading={<Download size={20} />}
+            title="Backup wiederherstellen"
+            variant="accent"
+            onClick={() => fileInput.current?.click()}
+          />
+          <Row title="Übungen" value={counts?.exercises ?? '–'} />
+          <Row title="Trainings" value={counts?.workouts ?? '–'} />
+        </div>
+        <input
+          ref={fileInput}
+          type="file"
+          accept="application/json,.json"
+          className="visually-hidden"
+          onChange={(e) => onFile(e.target.files?.[0])}
+        />
+      </Section>
+
+      <Section>
+        <p className="hint" style={{ textAlign: 'center' }}>
+          Setlist · Version {__APP_VERSION__}
+        </p>
+      </Section>
+
+      <ConfirmSheet
+        options={
+          restore && {
+            title: 'Backup wiederherstellen?',
+            message: `Backup vom ${new Date(restore.summary.exportedAt).toLocaleString('de-DE')} mit ${restore.summary.counts.exercises} Übungen und ${restore.summary.counts.workouts} Trainings. Alle aktuellen Daten auf diesem Gerät werden ersetzt.`,
+            confirmLabel: 'Ersetzen & wiederherstellen',
+            destructive: true,
+          }
+        }
+        onCancel={() => setRestore(null)}
+        onConfirm={async () => {
+          const r = restore
+          setRestore(null)
+          try {
+            await r?.run()
+            toast('Backup wiederhergestellt')
+          } catch {
+            toast('Wiederherstellen fehlgeschlagen – nichts wurde verändert')
+          }
+        }}
+      />
+    </main>
+  )
+}

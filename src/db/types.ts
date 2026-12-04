@@ -181,6 +181,10 @@ export interface Settings {
   defaultRepMin: number
   defaultRepMax: number
   profile?: TrainingProfile
+  /** Optional target body weight. */
+  bodyGoalKg?: number
+  /** Workouts per week for the weekly goal / streak (defaults to profile.daysPerWeek or 3). */
+  weeklyGoal?: number
   /** Onboarding finished or skipped. */
   onboarded: boolean
 }

@@ -12,7 +12,20 @@ const longFmt = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: 'numer
  * Single-series progress line: 2px line, 10% area wash, end dot with surface ring,
  * crosshair + tooltip on touch/hover (snaps to the nearest session).
  */
-export function ProgressChart({ points, metric }: { points: Point[]; metric: MetricDef }) {
+export function ProgressChart({
+  points,
+  metric,
+  neutral,
+  unitLabel = 'Einheiten',
+  hint = 'Tippe oder wische über die Grafik, um einzelne Einheiten zu sehen.',
+}: {
+  points: Point[]
+  metric: MetricDef
+  /** Up isn't automatically good (e.g. body weight) – no accent on the delta */
+  neutral?: boolean
+  unitLabel?: string
+  hint?: string
+}) {
   const svgRef = useRef<SVGSVGElement>(null)
   const [hover, setHover] = useState<number | null>(null)
 
@@ -62,7 +75,7 @@ export function ProgressChart({ points, metric }: { points: Point[]; metric: Met
           {ap.detail && ` · ${ap.detail}`}
         </div>
         {hover === null && points.length > 1 && (
-          <div className={`chart__delta${delta > 0 ? ' up' : delta < 0 ? ' down' : ''}`}>
+          <div className={`chart__delta${neutral ? '' : delta > 0 ? ' up' : delta < 0 ? ' down' : ''}`}>
             {delta > 0 ? '▲' : delta < 0 ? '▼' : '■'} {delta === 0 ? '±0' : `${delta > 0 ? '+' : '−'}${metric.format(Math.abs(delta))}`} seit {dayFmt.format(first.t)}
           </div>
         )}
@@ -73,7 +86,7 @@ export function ProgressChart({ points, metric }: { points: Point[]; metric: Met
         viewBox={`0 0 ${W} ${H}`}
         className="chart__svg"
         role="img"
-        aria-label={`${metric.label}: ${points.length} Einheiten, zuletzt ${metric.format(points[points.length - 1].v)}`}
+        aria-label={`${metric.label}: ${points.length} ${unitLabel}, zuletzt ${metric.format(points[points.length - 1].v)}`}
         onPointerDown={(e) => locate(e.clientX)}
         onPointerMove={(e) => (e.pointerType === 'mouse' || e.buttons) && locate(e.clientX)}
         onPointerLeave={() => setHover(null)}
@@ -111,7 +124,7 @@ export function ProgressChart({ points, metric }: { points: Point[]; metric: Met
         {hover !== null && <line x1={ax} x2={ax} y1={PAD.top} y2={geo.baseY} className="chart__crosshair" />}
         <circle cx={ax} cy={ay} r={5.5} className="chart__dot" />
       </svg>
-      <div className="chart__hint">Tippe oder wische über die Grafik, um einzelne Einheiten zu sehen.</div>
+      <div className="chart__hint">{hint}</div>
     </div>
   )
 }

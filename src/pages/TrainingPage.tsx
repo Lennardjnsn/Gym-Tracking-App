@@ -1,5 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ChevronRight, ClipboardList, Play, Plus, Sparkles } from 'lucide-react'
+import { BookOpen, ChevronRight, ClipboardList, Play, Plus, Sparkles } from 'lucide-react'
+import { GameCard } from '../components/Game'
+import { useGame } from '../lib/gamification'
 import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { EmptyState, LargeTitle, Section } from '../components/ui'
@@ -27,6 +29,7 @@ export function TrainingPage() {
     return map
   }, [])
   const settingsLoaded = useLiveQuery(() => db.settings.get('app'), [])
+  const game = useGame()
 
   const starter = useStartWorkout()
   const startEmpty = () => starter.start()
@@ -57,6 +60,12 @@ export function TrainingPage() {
           </div>
           <ChevronRight size={20} />
         </button>
+      )}
+
+      {game && game.workouts > 0 && (
+        <Section>
+          <GameCard g={game} onClick={() => navigate('/stats')} />
+        </Section>
       )}
 
       {active && (
@@ -94,10 +103,15 @@ export function TrainingPage() {
       >
         {routines && routines.length === 0 ? (
           <div className="card">
-            <EmptyState icon={<ClipboardList />} title="Noch keine Pläne" text="Lege Pläne wie Push, Pull oder Beine an und starte sie mit einem Tipp.">
-              <button className="btn btn--primary" onClick={newPlan}>
-                <Plus size={18} /> Plan anlegen
-              </button>
+            <EmptyState icon={<ClipboardList />} title="Noch keine Pläne" text="Wähle einen bewährten Plan aus der Bibliothek oder stell dir deinen eigenen zusammen.">
+              <div className="stack">
+                <button className="btn btn--primary" onClick={() => navigate('/programs')}>
+                  <BookOpen size={18} /> Planbibliothek öffnen
+                </button>
+                <button className="btn" onClick={newPlan}>
+                  <Plus size={18} /> Eigenen Plan anlegen
+                </button>
+              </div>
             </EmptyState>
           </div>
         ) : (
@@ -127,6 +141,17 @@ export function TrainingPage() {
           </div>
         )}
       </Section>
+
+      {routines && routines.length > 0 && (
+        <button className="card onb-card" onClick={() => navigate('/programs')}>
+          <BookOpen size={22} />
+          <div style={{ flex: 1, textAlign: 'left' }}>
+            <div style={{ fontWeight: 700 }}>Planbibliothek</div>
+            <div className="hint" style={{ fontSize: 14 }}>Bewährte Pläne wie 5×5, Push/Pull/Beine oder Ganzkörper</div>
+          </div>
+          <ChevronRight size={20} />
+        </button>
+      )}
       {starter.element}
     </main>
   )

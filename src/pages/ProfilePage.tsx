@@ -10,6 +10,7 @@ import { db } from '../db/db'
 import { updateSettings, useSettings } from '../db/settings'
 import type { ThemeSetting } from '../db/types'
 import { formatNumber, formatRest } from '../lib/format'
+import { weeklyGoalOf } from '../lib/gamification'
 
 const INCREMENTS = [0.5, 1, 1.25, 2, 2.5, 5]
 
@@ -58,6 +59,20 @@ export function ProfilePage() {
           ) : (
             <Row title="Noch nicht eingerichtet" sub="Beantworte 6 Fragen für passende Vorgaben und einen Plan." />
           )}
+          <div className="field">
+            <span className="field__label" style={{ flex: 1 }}>
+              Wochenziel
+            </span>
+            <span className="stepper">
+              <button aria-label="Weniger" onClick={() => updateSettings({ weeklyGoal: Math.max(1, weeklyGoalOf(settings) - 1) })}>
+                <Minus size={16} />
+              </button>
+              <span className="stepper__value">{weeklyGoalOf(settings)}× / Woche</span>
+              <button aria-label="Mehr" onClick={() => updateSettings({ weeklyGoal: Math.min(7, weeklyGoalOf(settings) + 1) })}>
+                <Plus size={16} />
+              </button>
+            </span>
+          </div>
           <Row
             leading={<Sparkles size={20} />}
             title={settings.profile ? 'Einführung erneut durchlaufen' : 'Einführung starten'}

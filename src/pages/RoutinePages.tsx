@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowDown, ArrowUp, Copy, Ellipsis, Link2, Minus, Play, Plus, Replace, Trash2, Unlink } from 'lucide-react'
+import { BookOpen, ArrowDown, ArrowUp, Copy, Ellipsis, Link2, Minus, Play, Plus, Replace, Trash2, Unlink } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ExercisePicker } from '../components/ExercisePicker'
@@ -8,10 +8,11 @@ import { useToast } from '../components/toast'
 import { db } from '../db/db'
 import { deleteRoutine, duplicateRoutine, mutateRoutine, newRoutineExercise } from '../db/routines'
 import { useSettings } from '../db/settings'
-import type { Routine, RoutineExercise } from '../db/types'
+import type { Exercise, MuscleGroup, Routine, RoutineExercise } from '../db/types'
 import { useStartWorkout } from '../components/StartWorkout'
 import { formatRest } from '../lib/format'
 import { MUSCLE_LABELS } from '../lib/labels'
+import { PREFERRED_NAMES } from '../lib/planGenerator'
 
 export function RoutineEditorPage() {
   const { id = '' } = useParams()
@@ -155,6 +156,24 @@ export function RoutineEditorPage() {
         </button>
       </div>
 
+      {routine.exercises.length > 0 ? (
+        <Suggestions
+          routine={routine}
+          library={exList ?? []}
+          onAdd={(exId) =>
+            mutate((r) => r.exercises.push(newRoutineExercise(exId, { repMin: settings.defaultRepMin, repMax: settings.defaultRepMax })))
+          }
+        />
+      ) : (
+        <button className="card onb-card" style={{ marginTop: 16 }} onClick={() => navigate('/programs')}>
+          <BookOpen size={22} />
+          <div style={{ flex: 1, textAlign: 'left' }}>
+            <div style={{ fontWeight: 700 }}>Lieber einen fertigen Plan?</div>
+            <div className="hint" style={{ fontSize: 14 }}>Bewährte Pläne aus der Bibliothek übernehmen</div>
+          </div>
+        </button>
+      )}
+
       <Section>
         <div className="list" style={{ marginTop: 24 }}>
           <Row
@@ -296,5 +315,64 @@ function RoutineExerciseMenu({
         <Row leading={<Trash2 size={20} />} title="Entfernen" variant="danger" onClick={run((r) => void r.exercises.splice(i, 1))} />
       </div>
     </Sheet>
+  )
+}
+
+const RELATED: Partial<Record<MuscleGroup, MuscleGroup[]>> = {
+  chest: ['chest', 'shoulders', 'triceps'],
+  shoulders: ['shoulders', 'rear_delts', 'triceps'],
+  triceps: ['triceps', 'chest'],
+  back: ['back', 'lats', 'rear_delts', 'biceps'],
+  lats: ['lats', 'back', 'biceps', 'rear_delts'],
+  biceps: ['biceps', 'forearms', 'triceps'],
+  quads: ['quads', 'hamstrings', 'glutes', 'calves'],
+  hamstrings: ['hamstrings', 'glutes', 'quads', 'calves'],
+  glutes: ['glutes', 'hamstrings', 'abductors', 'quads'],
+}
+
+/** "Fits this plan": exercises for related muscles that the plan trains least. */
+function Suggestions({ routine, library, onAdd }: { routine: Routine; library: Exercise[]; onAdd: (id: string) => void }) {
+  const usage = useLiveQuery(async () => {
+    const m = new Map<string, number>()
+    await db.workouts.each((w) => w.exerciseIds.forEach((id) => m.set(id, (m.get(id) ?? 0) + 1)))
+    return m
+  }, [])
+  const byId = new Map(library.map((e) => [e.id, e]))
+  const sets = new Map<MuscleGroup, number>()
+  for (const re of routine.exercises) {
+    const m = byId.get(re.exerciseId)?.primaryMuscle
+    if (m) sets.set(m, (sets.get(m) ?? 0) + re.sets)
+  }
+  const related = new Set<MuscleGroup>()
+  for (const m of sets.keys()) (RELATED[m] ?? [m]).forEach((x) => related.add(x))
+  if (related.size >= 6) related.add('abs')
+  const inPlan = new Set(routine.exercises.map((e) => e.exerciseId))
+  const rank = (e: Exercise) => { const i = PREFERRED_NAMES.indexOf(e.name); return i < 0 ? 999 : i }
+  const picks: Exercise[] = []
+  const muscles = [...related].sort((a, b) => (sets.get(a) ?? 0) - (sets.get(b) ?? 0))
+  for (const m of muscles) {
+    const best = library
+      .filter((e) => e.primaryMuscle === m && !e.archived && !inPlan.has(e.id) && !picks.includes(e))
+      .sort((a, b) => (usage?.get(b.id) ?? 0) - (usage?.get(a.id) ?? 0) || Number(b.favorite) - Number(a.favorite) || rank(a) - rank(b))[0]
+    if (best) picks.push(best)
+    if (picks.length >= 4) break
+  }
+  if (!picks.length) return null
+  return (
+    <div style={{ marginTop: 24 }}>
+    <Section title="Passt dazu" footer="Vorschläge für Muskeln, die in diesem Plan noch wenig vorkommen.">
+      <div className="suggest">
+        {picks.map((e) => (
+          <button key={e.id} className="suggest__item" onClick={() => onAdd(e.id)}>
+            <Plus size={16} />
+            <span>
+              {e.name}
+              <small>{MUSCLE_LABELS[e.primaryMuscle]}</small>
+            </span>
+          </button>
+        ))}
+      </div>
+    </Section>
+    </div>
   )
 }

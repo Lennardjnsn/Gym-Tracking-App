@@ -1513,3 +1513,269 @@ a {
 .ex-card__trend:active {
   background: var(--surface-2);
 }
+
+/* ───────────── Plan library ───────────── */
+.btn--ghost {
+  background: transparent;
+  color: var(--accent);
+}
+.program-card {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  color: var(--text);
+}
+.program-card:active {
+  background: var(--surface-2);
+}
+.program-card--hl {
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.program-card__name {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.program-card__tag {
+  font-size: 14px;
+  color: var(--text-2);
+  margin-top: 2px;
+}
+.program-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.program-card__meta .badge {
+  gap: 4px;
+}
+.sticky-cta {
+  position: sticky;
+  bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 12px);
+  margin-top: 20px;
+  z-index: 5;
+}
+.sticky-cta .btn {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.suggest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.suggest__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 12px 6px 10px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  font-size: 15px;
+  font-weight: 600;
+}
+.suggest__item svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.suggest__item small {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+/* ───────────── Gamification ───────────── */
+.game-card {
+  display: block;
+  width: 100%;
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  color: var(--text);
+}
+.ring__track {
+  fill: none;
+  stroke: var(--surface-3);
+  stroke-width: 8;
+}
+.ring__fill {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 8;
+  stroke-linecap: round;
+  transition: stroke-dasharray 0.4s ease;
+}
+.ring__text {
+  fill: var(--text);
+  font-family: var(--font-num);
+  font-size: 18px;
+  font-weight: 800;
+}
+.week-dots {
+  display: flex;
+  gap: 6px;
+}
+.week-dots__day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--text-2);
+}
+.week-dots__dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--surface-3);
+}
+.week-dots__dot.today {
+  border-color: var(--text-2);
+}
+.week-dots__dot.done {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.streak {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--warning);
+  min-width: 48px;
+}
+.streak b {
+  font-family: var(--font-num);
+  font-size: 22px;
+  line-height: 1.1;
+  color: var(--text);
+}
+.streak span {
+  font-size: 11px;
+  color: var(--text-2);
+}
+.xp__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+.xp__num {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.xp__track {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--surface-3);
+  margin-top: 8px;
+  overflow: hidden;
+}
+.xp__fill {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--accent);
+  transition: width 0.4s ease;
+}
+.badges {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.badge-tile {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 12px 8px;
+  text-align: center;
+  color: var(--text-3);
+}
+.badge-tile__icon {
+  width: 40px;
+  height: 40px;
+  margin: 0 auto 6px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-2);
+  flex-shrink: 0;
+}
+.badge-tile.got {
+  color: var(--text);
+}
+.badge-tile.got .badge-tile__icon {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.badge-tile__title {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.badge-tile__text {
+  font-size: 11px;
+  color: var(--text-2);
+  margin-top: 2px;
+  line-height: 1.25;
+}
+.badge-tile__bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-3);
+  margin-top: 6px;
+  overflow: hidden;
+}
+.badge-tile__bar > div {
+  height: 100%;
+  background: var(--text-2);
+}
+.reward {
+  margin: 14px auto 0;
+  max-width: 340px;
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  padding: 12px 14px;
+  text-align: left;
+}
+.reward__xp {
+  font-family: var(--font-num);
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--accent);
+  text-align: center;
+}
+.reward__line {
+  text-align: center;
+  font-weight: 600;
+  font-size: 15px;
+  margin-top: 2px;
+}
+.reward__badge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: 14px;
+}
+.reward__badge .badge-tile__icon {
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.date-input {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 15px;
+}

@@ -3,7 +3,7 @@ export const TAB_ROOTS = ['/training', '/history', '/exercises', '/stats', '/pro
 export type TabRoot = (typeof TAB_ROOTS)[number]
 
 export function tabFor(pathname: string): TabRoot {
-  if (pathname.startsWith('/workout') || pathname.startsWith('/routines') || pathname.startsWith('/onboarding'))
+  if (pathname.startsWith('/workout') || pathname.startsWith('/routines') || pathname.startsWith('/programs') || pathname.startsWith('/onboarding'))
     return '/training'
   return TAB_ROOTS.find((t) => pathname === t || pathname.startsWith(`${t}/`)) ?? '/training'
 }

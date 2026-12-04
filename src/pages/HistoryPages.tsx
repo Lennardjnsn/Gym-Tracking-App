@@ -11,6 +11,8 @@ import { describeRoutineDiff, updateRoutineFromWorkout } from '../db/routines'
 import { workoutTotals } from '../lib/calc'
 import { formatSet } from '../lib/fields'
 import { formatDuration, formatNumber } from '../lib/format'
+import { useWorkoutReward } from '../lib/gamification'
+import { badgeIcon } from '../components/Game'
 
 function useExerciseMap() {
   const list = useLiveQuery(() => db.exercises.toArray(), [])
@@ -103,6 +105,7 @@ export function WorkoutDetailPage() {
   const workout = useLiveQuery(async () => (await db.workouts.get(id)) ?? null, [id])
   const exercises = useExerciseMap()
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const reward = useWorkoutReward(state?.justFinished ? id : undefined)
 
   if (workout === undefined) return null
   if (workout === null)
@@ -141,6 +144,25 @@ export function WorkoutDetailPage() {
           <div className="hint" style={{ fontSize: 15 }}>
             Gespeichert. Dein {countOrdinal(workout.startedAt)}
           </div>
+          {reward && reward.xp > 0 && (
+            <div className="reward">
+              <div className="reward__xp">+{formatNumber(reward.xp)} XP</div>
+              {reward.weekGoalReached && <div className="reward__line">Wochenziel erreicht!</div>}
+              {reward.levelUp && (
+                <div className="reward__line">
+                  Level {reward.after.level} erreicht · {reward.after.levelTitle}
+                </div>
+              )}
+              {reward.newBadges.map((b) => (
+                <div key={b.id} className="reward__badge">
+                  <span className="badge-tile__icon">{badgeIcon(b.icon, 18)}</span>
+                  <span>
+                    <b>{b.title}</b> · {b.text}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

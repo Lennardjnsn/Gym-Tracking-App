@@ -262,6 +262,17 @@ export function OnboardingPage() {
             <button className="btn btn--block" disabled={saving} onClick={() => finish(false)}>
               Nur Vorgaben übernehmen
             </button>
+            <button
+              className="btn btn--block btn--ghost"
+              disabled={saving}
+              onClick={async () => {
+                if (!complete) return
+                await updateSettings(settingsFromProfile(profile))
+                navigate('/programs', { replace: true })
+              }}
+            >
+              Anderen Plan aus der Bibliothek wählen
+            </button>
           </div>
         </>
       )}

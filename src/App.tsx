@@ -8,7 +8,8 @@ import { DEFAULT_SETTINGS } from './db/types'
 import { ExerciseDetailPage } from './pages/ExerciseDetailPage'
 import { ExerciseFormPage } from './pages/ExerciseFormPage'
 import { ArchivedExercisesPage, ExercisesPage } from './pages/ExercisesPage'
-import { StatsPage } from './pages/PlaceholderPages'
+import { BodyWeightPage, StatsPage } from './pages/StatsPage'
+import { ProgramDetailPage, ProgramsPage } from './pages/ProgramPages'
 import { HistoryPage, WorkoutDetailPage } from './pages/HistoryPages'
 import { ActiveWorkoutBanner, TrainingPage } from './pages/TrainingPage'
 import { WorkoutEditPage, WorkoutPage } from './pages/WorkoutPage'
@@ -70,6 +71,9 @@ function Shell() {
         <Route path="/exercises/:id" element={<ExerciseDetailPage />} />
         <Route path="/exercises/:id/edit" element={<ExerciseFormPage />} />
         <Route path="/stats" element={<StatsPage />} />
+        <Route path="/stats/body" element={<BodyWeightPage />} />
+        <Route path="/programs" element={<ProgramsPage />} />
+        <Route path="/programs/:id" element={<ProgramDetailPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="*" element={<Navigate to="/training" replace />} />
       </Routes>

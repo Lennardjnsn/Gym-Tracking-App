@@ -133,7 +133,81 @@ export function parsePart(raw: string, mine: Food[]): ParsedItem | string | null
   return { text: raw.trim(), food, grams, nutrients: scale(food.per100, grams), amount }
 }
 
-export function parseMealText(text: string, mine: Food[]): ParsedMeal {
+
+// ───────────── spoken input ("zwei Eier 150 Gramm Hähnchen eine Banane") ─────────────
+
+const UNIT_N: Record<string, number> = { ein: 1, eins: 1, zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9 }
+const TEEN_N: Record<string, number> = {
+  zehn: 10, elf: 11, zwölf: 12, dreizehn: 13, vierzehn: 14, fünfzehn: 15, sechzehn: 16, siebzehn: 17, achtzehn: 18, neunzehn: 19,
+}
+const TEN_N: Record<string, number> = { zwanzig: 20, dreißig: 30, dreissig: 30, vierzig: 40, fünfzig: 50, sechzig: 60, siebzig: 70, achtzig: 80, neunzig: 90 }
+
+function below100(w: string): number | undefined {
+  if (!w) return 0
+  if (w in UNIT_N) return UNIT_N[w]
+  if (w in TEEN_N) return TEEN_N[w]
+  if (w in TEN_N) return TEN_N[w]
+  const m = /^(ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun)und(\p{L}+)$/u.exec(w)
+  if (m && m[2] in TEN_N) return UNIT_N[m[1]] + TEN_N[m[2]]
+  return undefined
+}
+
+/** German number word → number ("zweihundertfünfzig" → 250, "anderthalb" → 1.5); undefined if not a number. */
+export function germanNumber(word: string): number | undefined {
+  const w = word.toLowerCase()
+  if (w === 'anderthalb' || w === 'eineinhalb') return 1.5
+  const half = /^(zwei|drei|vier|fünf)einhalb$/.exec(w)
+  if (half) return UNIT_N[half[1]] + 0.5
+  const th = w.split('tausend')
+  if (th.length === 2) {
+    const a = th[0] ? germanNumber(th[0]) : 1
+    const b = th[1] ? germanNumber(th[1]) : 0
+    return a != null && b != null ? a * 1000 + b : undefined
+  }
+  const hu = w.split('hundert')
+  if (hu.length === 2) {
+    const a = hu[0] ? UNIT_N[hu[0]] : 1
+    const b = below100(hu[1].replace(/^und/, ''))
+    return a != null && b != null ? a * 100 + b : undefined
+  }
+  return below100(w)
+}
+
+const QTY_START = /^(\d+(?:[.,]\d+)?|ein|eine|einen|einem|einer|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|halbe?[nr]?|paar)$/i
+
+/**
+ * Dictation has no commas: convert number words to digits and start a new item
+ * whenever a new amount follows a food ("Eier 150 Gramm Hähnchen" → "Eier, 150 Gramm Hähnchen").
+ */
+export function normalizeSpoken(text: string): string {
+  const words = text
+    .replace(/(\d)\s*(gramm|g)\b/gi, '$1 g')
+    .split(/(\s+)/)
+    .map((tok) => {
+      if (!/^\p{L}+$/u.test(tok)) return tok
+      const lower = tok.toLowerCase()
+      // small words stay words ("ein Apfel") – the parser knows them; convert the rest
+      if (lower in UNIT_N || lower === 'zehn') return tok
+      const n = germanNumber(lower)
+      return n != null ? String(n).replace('.', ',') : tok
+    })
+    .join('')
+  const toks = words.split(/\s+/).filter(Boolean)
+  const out: string[] = []
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i]
+    const prev = toks[i - 1]
+    const next = toks[i + 1] ?? ''
+    const isQty = QTY_START.test(t.replace(/[.,]$/, '')) && !/^(%|prozent)$/i.test(next)
+    const prevIsWord = prev != null && /\p{L}$/u.test(prev) && !QTY_START.test(prev) && !/^(und|mit|dazu|plus|sowie|ca|circa|etwa|so|noch|hatte|habe|hab|ich|zum|zur|zu|am|gestern|heute|morgens|mittags|abends|einen?|einer|einem)$/i.test(prev)
+    if (isQty && prevIsWord && !/[,;]$/.test(prev)) out[out.length - 1] = prev + ','
+    out.push(t)
+  }
+  return out.join(' ')
+}
+
+export function parseMealText(input: string, mine: Food[]): ParsedMeal {
+  const text = normalizeSpoken(input)
   const t = normalize(text)
   const meal = detectMeal(t)
   const dayOffset = /\bgestern\b/.test(t) ? -1 : 0

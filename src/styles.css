@@ -2009,3 +2009,14 @@ a {
 .mbar__track i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: var(--accent); }
 .mbar__val { text-align: right; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 .target-why { display: block; font-size: 12px; color: var(--text-2); font-weight: 400; margin-top: 2px; }
+
+/* ───────────── Voice input ───────────── */
+.quick-add { display: flex; gap: 8px; margin: 0 0 20px; }
+.quick-add .btn { flex: 1; }
+.voice-btn { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; background: var(--surface); border-radius: var(--radius-lg); padding: 14px; color: var(--text); }
+.voice-btn__mic { position: relative; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); flex: none; }
+.voice-btn--on .voice-btn__mic::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 3px solid var(--accent); animation: voice-pulse 1.2s ease-out infinite; }
+.voice-btn__label b { display: block; font-size: 17px; }
+.voice-btn__label small { display: block; font-size: 13px; color: var(--text-2); margin-top: 2px; }
+@keyframes voice-pulse { from { transform: scale(0.9); opacity: 0.9; } to { transform: scale(1.35); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .voice-btn--on .voice-btn__mic::after { animation: none; opacity: 0.6; } }

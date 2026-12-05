@@ -121,7 +121,7 @@ export function OnboardingPage() {
           <div className="empty__icon" style={{ width: 80, height: 80, borderRadius: 24 }}>
             <Dumbbell size={40} />
           </div>
-          <h1>Lass uns Plateau auf dich einstellen</h1>
+          <h1>Lass uns Plates auf dich einstellen</h1>
           <p>
             6 kurze Fragen, etwa eine Minute. Danach bekommst du passende Wiederholungsbereiche, Pausenzeiten und einen
             Trainingsplan, den du jederzeit anpassen kannst.
@@ -252,7 +252,7 @@ export function OnboardingPage() {
           ))}
 
           <p className="hint" style={{ margin: '0 4px 16px' }}>
-            Gewichte wählst du beim ersten Training selbst. Danach schlägt Plateau dir vor, wann du steigern solltest.
+            Gewichte wählst du beim ersten Training selbst. Danach schlägt Plates dir vor, wann du steigern solltest.
             {existingRoutines ? ' Deine bestehenden Pläne bleiben erhalten.' : ''}
           </p>
           <div className="stack">

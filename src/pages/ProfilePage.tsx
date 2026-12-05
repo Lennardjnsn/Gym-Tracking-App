@@ -206,7 +206,7 @@ export function ProfilePage() {
 
       <Section>
         <p className="hint" style={{ textAlign: 'center' }}>
-          Plateau · Version {__APP_VERSION__}
+          Plates · Version {__APP_VERSION__}
         </p>
       </Section>
 
@@ -265,7 +265,7 @@ export function AiSettingsPage() {
     <main className="screen">
       <TopBar back="Profil" backTo="/profile" title="KI-Erkennung" />
       <p className="hint" style={{ margin: '0 4px 16px', fontSize: 15, lineHeight: 1.5 }}>
-        Mit einem eigenen Claude-Schlüssel erkennt Plateau Mahlzeiten auf Fotos oder aus einer kurzen Beschreibung – inklusive Zutaten, Mengen und Nährwerten.
+        Mit einem eigenen Claude-Schlüssel erkennt Plates Mahlzeiten auf Fotos oder aus einer kurzen Beschreibung – inklusive Zutaten, Mengen und Nährwerten.
         Kosten: ca. 1–2 Cent pro Mahlzeit, direkt über dein Anthropic-Konto.
       </p>
       <Section title="So geht’s">
@@ -355,9 +355,9 @@ export function RemindersPage() {
         title="Push-Mitteilungen"
         footer={
           support === 'install'
-            ? 'Auf dem iPhone gehen Mitteilungen nur, wenn Plateau auf dem Home-Bildschirm liegt: in Safari Teilen → „Zum Home-Bildschirm“, dann Plateau von dort öffnen.'
+            ? 'Auf dem iPhone gehen Mitteilungen nur, wenn Plates auf dem Home-Bildschirm liegt: in Safari Teilen → „Zum Home-Bildschirm“, dann Plates von dort öffnen.'
             : support === 'denied'
-              ? 'Mitteilungen sind blockiert. Erlaube sie in den iPhone-Einstellungen → Mitteilungen → Plateau.'
+              ? 'Mitteilungen sind blockiert. Erlaube sie in den iPhone-Einstellungen → Mitteilungen → Plates.'
               : 'Der Text entsteht auf deinem iPhone aus deinen Daten (z. B. „Noch 40 g Eiweiß offen“). Der Push-Server kennt nur die Uhrzeiten – kein Essen, kein Training.'
         }
       >
@@ -426,7 +426,7 @@ export function RemindersPage() {
           </div>
         </div>
       </Section>
-      <Section title="Alternative: Kalender" footer="Plateau legt wiederkehrende Termine mit Hinweis in deinem iPhone-Kalender an. Antippen öffnet direkt die App. Bei Änderungen einfach erneut hinzufügen und die alten Termine löschen.">
+      <Section title="Alternative: Kalender" footer="Plates legt wiederkehrende Termine mit Hinweis in deinem iPhone-Kalender an. Antippen öffnet direkt die App. Bei Änderungen einfach erneut hinzufügen und die alten Termine löschen.">
         <button
           className="btn btn--primary btn--block"
           onClick={async () => {

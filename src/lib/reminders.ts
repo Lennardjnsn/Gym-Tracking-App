@@ -38,21 +38,21 @@ export async function downloadReminderCalendar(r: ReminderSettings): Promise<num
   const base = `${location.origin}${location.pathname}`
   const events: string[] = []
   if (r.trainingDays.length)
-    events.push(event('training', '🏋️ Training (Plateau)', 'Heute ist Trainingstag – dein nächster Plan wartet.', r.trainingTime, `${base}#/training`, r.trainingDays, 60))
+    events.push(event('training', '🏋️ Training (Plates)', 'Heute ist Trainingstag – dein nächster Plan wartet.', r.trainingTime, `${base}#/training`, r.trainingDays, 60))
   const meals = { breakfast: 'Frühstück', lunch: 'Mittagessen', dinner: 'Abendessen' } as const
   for (const [k, label] of Object.entries(meals) as [keyof typeof meals, string][]) {
     const t = r.meals[k]
-    if (t) events.push(event(`meal-${k}`, `🍽️ ${label} eintragen`, 'Kurz in Plateau eintragen – per Foto geht’s am schnellsten.', t, `${base}#/nutrition/add?meal=${k}`))
+    if (t) events.push(event(`meal-${k}`, `🍽️ ${label} eintragen`, 'Kurz in Plates eintragen – per Foto geht’s am schnellsten.', t, `${base}#/nutrition/add?meal=${k}`))
   }
-  if (r.weighIn) events.push(event('weigh', '⚖️ Wiegen (Plateau)', 'Morgens, nüchtern, nach dem Toilettengang.', r.weighIn, `${base}#/stats/body`, undefined, 5))
+  if (r.weighIn) events.push(event('weigh', '⚖️ Wiegen (Plates)', 'Morgens, nüchtern, nach dem Toilettengang.', r.weighIn, `${base}#/stats/body`, undefined, 5))
   if (!events.length) return 0
 
-  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Plateau//DE', 'CALSCALE:GREGORIAN', ...events, 'END:VCALENDAR'].join('\r\n')
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Plates//DE', 'CALSCALE:GREGORIAN', ...events, 'END:VCALENDAR'].join('\r\n')
   const blob = new Blob([ics], { type: 'text/calendar' })
-  const file = new File([blob], 'plateau-erinnerungen.ics', { type: 'text/calendar' })
+  const file = new File([blob], 'plates-erinnerungen.ics', { type: 'text/calendar' })
   if (navigator.canShare?.({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], title: 'Plateau Erinnerungen' })
+      await navigator.share({ files: [file], title: 'Plates Erinnerungen' })
       return events.length
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return events.length
@@ -61,7 +61,7 @@ export async function downloadReminderCalendar(r: ReminderSettings): Promise<num
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = 'plateau-erinnerungen.ics'
+  a.download = 'plates-erinnerungen.ics'
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 2000)
   return events.length

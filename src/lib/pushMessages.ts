@@ -104,7 +104,7 @@ export async function composeNotification(data: PushData): Promise<ComposedNotif
   const trained = d.workouts.some((w) => w.endedAt)
   switch (data.kind) {
     case 'test':
-      return { title: 'Push funktioniert ✓', body: 'So erinnert dich Plateau an Training, Essen und Eiweiß.', path: '#/profile/reminders', tag: 'test' }
+      return { title: 'Push funktioniert ✓', body: 'So erinnert dich Plates an Training, Essen und Eiweiß.', path: '#/profile/reminders', tag: 'test' }
 
     case 'training': {
       if (trained) return { title: 'Heute schon trainiert 💪', body: status(d), path: '#/nutrition', tag: 'training' }
@@ -126,7 +126,7 @@ export async function composeNotification(data: PushData): Promise<ComposedNotif
       if (logged) return { title: `${label} ✓`, body: status(d), path: '#/nutrition', tag: `meal-${meal}` }
       return {
         title: `${label} eintragen 🍽️`,
-        body: `Foto machen – Plateau erkennt den Rest. ${status(d)}`,
+        body: `Foto machen – Plates erkennt den Rest. ${status(d)}`,
         path: `#/nutrition/add?meal=${meal}`,
         tag: `meal-${meal}`,
       }

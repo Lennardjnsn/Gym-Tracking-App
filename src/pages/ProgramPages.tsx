@@ -84,7 +84,7 @@ export function ProgramsPage() {
           <Flame size={22} />
           <div style={{ flex: 1, textAlign: 'left' }}>
             <div style={{ fontWeight: 700 }}>Persönliche Empfehlung</div>
-            <div className="hint" style={{ fontSize: 14 }}>Beantworte 6 Fragen, dann zeigt Plateau dir den passenden Plan.</div>
+            <div className="hint" style={{ fontSize: 14 }}>Beantworte 6 Fragen, dann zeigt Plates dir den passenden Plan.</div>
           </div>
           <ChevronRight size={20} />
         </button>

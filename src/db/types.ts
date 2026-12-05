@@ -1,4 +1,4 @@
-// Domain model for Plateau.
+// Domain model for Plates.
 // Exercises are referenced everywhere by their stable `id`; the name is only a label,
 // so renaming an exercise never touches history.
 

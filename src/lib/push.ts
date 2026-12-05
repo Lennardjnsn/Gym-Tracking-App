@@ -48,7 +48,7 @@ const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 /** Must be called from a tap (iOS requirement). */
 export async function enablePush(reminders: ReminderSettings): Promise<void> {
   const perm = await Notification.requestPermission()
-  if (perm !== 'granted') throw new Error('Mitteilungen wurden nicht erlaubt. Du kannst sie in den iPhone-Einstellungen → Plateau aktivieren.')
+  if (perm !== 'granted') throw new Error('Mitteilungen wurden nicht erlaubt. Du kannst sie in den iPhone-Einstellungen → Plates aktivieren.')
   const reg = await registration()
   const { publicKey } = (await (await fetch(PUSH_SERVER + '/')).json()) as { publicKey: string }
   let sub = await reg.pushManager.getSubscription()

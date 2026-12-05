@@ -36,7 +36,7 @@ function useApplyTheme() {
       localStorage.setItem('setlist-theme', theme)
       document
         .querySelector('meta[name="theme-color"]')
-        ?.setAttribute('content', resolved === 'light' ? '#f2f2f7' : '#0b0b0c')
+        ?.setAttribute('content', resolved === 'light' ? '#f5f5f7' : '#000000')
     }
     apply()
     media.addEventListener('change', apply)

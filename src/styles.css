@@ -1,13 +1,13 @@
 /* ───────────── Tokens ───────────── */
 :root {
-  --accent: #c8f53c;
-  --accent-ink: #0b0b0c; /* text on accent */
-  --danger: #ff5a5f;
-  --warning: #ffb340;
+  --accent: #a3c6e8;
+  --accent-ink: #0b1724; /* text on accent */
+  --danger: #ff453a;
+  --warning: #ff9f0a;
 
-  --radius-sm: 10px;
-  --radius: 14px;
-  --radius-lg: 20px;
+  --radius-sm: 12px;
+  --radius: 16px;
+  --radius-lg: 22px;
 
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -19,36 +19,42 @@
 }
 
 [data-theme='dark'] {
-  --bg: #0b0b0c;
-  --surface: #17171a;
-  --surface-2: #222226;
-  --surface-3: #2d2d32;
-  --separator: rgba(255, 255, 255, 0.08);
-  --text: #f4f4f5;
-  --text-2: #a1a1aa;
-  --text-3: #6b6b74;
-  --accent-soft: rgba(200, 245, 60, 0.14);
+  /* „Nebelblau Dunkel“: Apple-Schwarz mit Pastell-Himmelblau */
+  --bg: #000000;
+  --surface: #1d1d1f;
+  --surface-2: #2c2c2e;
+  --surface-3: #3a3a3c;
+  --separator: rgba(255, 255, 255, 0.1);
+  --text: #f5f5f7;
+  --text-2: #98989d;
+  --text-3: #636366;
+  --accent: #a3c6e8;
+  --accent-ink: #0b1724;
+  --accent-soft: rgba(163, 198, 232, 0.14);
   --overlay: rgba(0, 0, 0, 0.6);
-  --macro-carbs: #5cc8ff;
-  --macro-fat: #ffb340;
+  --macro-carbs: #7fd6b0;
+  --macro-fat: #f5b661;
   color-scheme: dark;
 }
 
 [data-theme='light'] {
-  --bg: #f2f2f7;
+  /* „Nebelblau Hell“: apple.com-Grau mit gedecktem Stahlblau */
+  --bg: #f5f5f7;
   --surface: #ffffff;
   --surface-2: #ececf0;
   --surface-3: #e0e0e6;
   --separator: rgba(0, 0, 0, 0.08);
-  --text: #111113;
-  --text-2: #5d5d66;
-  --text-3: #9a9aa3;
-  --accent: #5d8a00;
+  --text: #1d1d1f;
+  --text-2: #6e6e73;
+  --text-3: #a1a1a6;
+  --accent: #3a6b99;
   --accent-ink: #ffffff;
-  --accent-soft: rgba(93, 138, 0, 0.12);
+  --accent-soft: rgba(58, 107, 153, 0.1);
   --overlay: rgba(0, 0, 0, 0.35);
-  --macro-carbs: #0a84c6;
-  --macro-fat: #c97a00;
+  --danger: #d70015;
+  --warning: #c93400;
+  --macro-carbs: #1f8a63;
+  --macro-fat: #b86e00;
   color-scheme: light;
 }
 
@@ -177,7 +183,7 @@ a {
 .large-title h1 {
   margin: 0;
   font-size: 34px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.02em;
 }
 
@@ -305,7 +311,7 @@ a {
   gap: 8px;
   height: 50px;
   padding: 0 20px;
-  border-radius: var(--radius);
+  border-radius: 999px;
   font-size: 17px;
   font-weight: 600;
   background: var(--surface-2);
@@ -332,7 +338,7 @@ a {
   height: 36px;
   padding: 0 14px;
   font-size: 15px;
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
 }
 
 .icon-btn {
@@ -1122,8 +1128,7 @@ a {
 }
 
 .records {
-  background: linear-gradient(135deg, var(--accent-soft), transparent);
-  border: 1px solid var(--accent);
+  background: var(--accent-soft);
   border-radius: var(--radius-lg);
   padding: 14px 16px;
   margin-bottom: 20px;
@@ -1203,8 +1208,7 @@ a {
 }
 
 .next-card {
-  background: linear-gradient(145deg, var(--accent-soft), var(--surface) 70%);
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  background: var(--surface);
   border-radius: var(--radius-lg);
   padding: 16px;
 }
@@ -1230,7 +1234,6 @@ a {
   width: 100%;
   margin-bottom: 20px;
   color: var(--accent);
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
 }
 .onb-card > div {
   color: var(--text);
@@ -1551,7 +1554,7 @@ a {
   background: var(--surface-2);
 }
 .program-card--hl {
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  background: var(--accent-soft);
 }
 .program-card__name {
   font-size: 18px;

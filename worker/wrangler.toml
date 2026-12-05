@@ -13,6 +13,6 @@ id = "deabe3e6be1249fea34773f7a731bb30"
 
 [vars]
 VAPID_PUBLIC_KEY = "BNyS85VDXMoLwrrZqmsefoNOeatCgCWF7kFyRSmJKTCE6DvGu9oxv0ysLOr2jId_Q3_XLY3vjtmtbWFPAzpqrak"
-VAPID_SUBJECT = "https://lennardjnsn.github.io/gym-tracking-app/"
+VAPID_SUBJECT = "https://lennardjnsn.github.io/Gym-Tracking-App/"
 ALLOWED_ORIGINS = "https://lennardjnsn.github.io,http://localhost:5173,http://localhost:4173"
 # VAPID_PRIVATE_KEY is a secret: wrangler secret put VAPID_PRIVATE_KEY

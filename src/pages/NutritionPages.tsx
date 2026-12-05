@@ -1,11 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
-  Barcode, Camera, ChevronLeft, ChevronRight, Copy, Flame, Lightbulb, Loader2, MessageSquareText, Plus, Search, Settings2, Sparkles, Zap,
+  Barcode, Camera, ChefHat, ChevronLeft, ChevronRight, Copy, Flame, Lightbulb, Loader2, MessageSquareText, Plus, Search, Settings2, Sparkles, Zap,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { BarcodeScanner } from '../components/BarcodeScanner'
 import { NutrientForm, NutrientLine, PortionSheet, ReviewSheet, type ReviewItem, itemNutrients, toReviewItems } from '../components/FoodSheets'
+import { RecipeSheet } from '../components/RecipeSheet'
 import { SwipeToDelete } from '../components/SwipeToDelete'
 import { useToast } from '../components/toast'
 import { LargeTitle, Row, Section, Segmented, Sheet, Toggle, TopBar } from '../components/ui'
@@ -340,6 +341,7 @@ export function AddFoodPage() {
   const [portion, setPortion] = useState<Food | null>(null)
   const [scan, setScan] = useState(false)
   const [form, setForm] = useState<null | { kind: 'custom' | 'quick'; barcode?: string }>(null)
+  const [recipe, setRecipe] = useState<{ open: boolean; edit: Food | null }>({ open: false, edit: null })
   const [describe, setDescribe] = useState(false)
   const [describeText, setDescribeText] = useState('')
   const [analyzing, setAnalyzing] = useState(false)
@@ -350,7 +352,8 @@ export function AddFoodPage() {
   // local results: own/recent foods first, then built-in
   const local = useMemo(() => (query.trim() ? searchFoods(query, mine ?? []) : []), [query, mine])
   const [cat, setCat] = useState<string | null>(null)
-  const catFoods = useMemo(() => (cat ? BUILTIN_FOODS.filter((f) => f.category === cat) : []), [cat])
+  const recipes = useMemo(() => (mine ?? []).filter((f) => f.source === 'recipe').sort((a, b) => (b.lastUsed ?? 0) - (a.lastUsed ?? 0)), [mine])
+  const catFoods = useMemo(() => (cat === 'rezepte' ? recipes : cat ? BUILTIN_FOODS.filter((f) => f.category === cat) : []), [cat, recipes])
 
   // online search (debounced)
   useEffect(() => {
@@ -437,6 +440,10 @@ export function AddFoodPage() {
           <MessageSquareText size={24} />
           Beschreiben
         </button>
+        <button onClick={() => setRecipe({ open: true, edit: null })}>
+          <ChefHat size={24} />
+          Rezept
+        </button>
         <button onClick={() => setForm({ kind: 'quick' })}>
           <Zap size={24} />
           Schnell
@@ -459,6 +466,9 @@ export function AddFoodPage() {
           <button className={`chip${cat === null ? ' active' : ''}`} onClick={() => setCat(null)}>
             🕘 Zuletzt
           </button>
+          <button className={`chip${cat === 'rezepte' ? ' active' : ''}`} onClick={() => setCat('rezepte')}>
+            📖 Rezepte
+          </button>
           {FOOD_CATEGORIES.map((c) => (
             <button key={c.id} className={`chip${cat === c.id ? ' active' : ''}`} onClick={() => setCat(c.id)}>
               {c.emoji} {c.label}
@@ -467,7 +477,7 @@ export function AddFoodPage() {
         </div>
       )}
 
-      <Section title={query.trim() ? 'Treffer' : cat ? FOOD_CATEGORIES.find((c) => c.id === cat)!.label : 'Zuletzt gegessen'}>
+      <Section title={query.trim() ? 'Treffer' : cat === 'rezepte' ? 'Meine Rezepte' : cat ? FOOD_CATEGORIES.find((c) => c.id === cat)!.label : 'Zuletzt gegessen'}>
         {(query.trim() ? local : cat ? catFoods : (recent ?? [])).length > 0 ? (
           <div className="list">
             {(query.trim() ? local : cat ? catFoods : (recent ?? [])).map((f) => (
@@ -476,7 +486,11 @@ export function AddFoodPage() {
           </div>
         ) : (
           <p className="hint" style={{ margin: '0 4px', fontSize: 14 }}>
-            {query.trim() ? 'Nichts in der Datenbank gefunden – schau bei den Produkten unten oder lege es selbst an.' : 'Hier erscheinen die Lebensmittel, die du zuletzt eingetragen hast. Oder stöbere oben in den Kategorien.'}
+            {query.trim()
+              ? 'Nichts in der Datenbank gefunden – schau bei den Produkten unten oder lege es selbst an.'
+              : cat === 'rezepte'
+                ? 'Noch keine Rezepte. Füge einen Link, einen Screenshot oder den Text eines Rezepts ein – danach trägst du eine Portion mit einem Tipp ein.'
+                : 'Hier erscheinen die Lebensmittel, die du zuletzt eingetragen hast. Oder stöbere oben in den Kategorien.'}
           </p>
         )}
       </Section>
@@ -503,6 +517,7 @@ export function AddFoodPage() {
 
       <Section>
         <div className="list">
+          {cat === 'rezepte' && !query.trim() && <Row leading={<ChefHat size={20} />} title="Rezept hinzufügen" sub="Link, Screenshot oder Text" variant="accent" onClick={() => setRecipe({ open: true, edit: null })} />}
           <Row leading={<Plus size={20} />} title="Eigenes Lebensmittel anlegen" variant="accent" onClick={() => setForm({ kind: 'custom' })} />
         </div>
       </Section>
@@ -523,10 +538,29 @@ export function AddFoodPage() {
         food={portion}
         meal={meal}
         onClose={() => setPortion(null)}
+        onOpenRecipe={() => {
+          setRecipe({ open: true, edit: portion })
+          setPortion(null)
+        }}
         onSave={async (grams, m) => {
           if (portion) await logFood(portion, grams, m, date)
           setPortion(null)
           done()
+        }}
+      />
+      <RecipeSheet
+        open={recipe.open}
+        edit={recipe.edit}
+        mine={mine ?? []}
+        onClose={() => setRecipe({ open: false, edit: null })}
+        onNeedKey={() => navigate('/profile/ai')}
+        onSaved={(f, logNow) => {
+          setRecipe({ open: false, edit: null })
+          if (logNow) setPortion(f)
+          else {
+            toast('Rezept gespeichert')
+            setCat('rezepte')
+          }
         }}
       />
       <BarcodeScanner open={scan} onClose={() => setScan(false)} onCode={onCode} />

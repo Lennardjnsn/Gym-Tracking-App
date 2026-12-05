@@ -4,7 +4,7 @@ import type { ReminderSettings } from '../db/types'
  * Web Push via the own Cloudflare Worker (see /worker).
  * The worker stores only the push address, time zone and reminder times.
  */
-export const PUSH_SERVER = (import.meta.env.VITE_PUSH_SERVER as string | undefined) ?? 'https://setlist-push.len-janssen.workers.dev'
+export const PUSH_SERVER = (import.meta.env?.VITE_PUSH_SERVER as string | undefined) ?? 'https://setlist-push.len-janssen.workers.dev'
 
 export type PushSupport = 'ok' | 'install' | 'unsupported' | 'denied'
 

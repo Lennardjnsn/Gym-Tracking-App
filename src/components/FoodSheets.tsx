@@ -19,7 +19,7 @@ export function NutrientLine({ n, grams }: { n: Nutrients; grams?: number }) {
   )
 }
 
-function MacroTiles({ n }: { n: Nutrients }) {
+export function MacroTiles({ n }: { n: Nutrients }) {
   return (
     <div className="macro-tiles">
       <div>
@@ -50,7 +50,9 @@ export function PortionSheet({
   onClose,
   onSave,
   onDelete,
+  onOpenRecipe,
 }: {
+  onOpenRecipe?: () => void
   food?: Food | null
   entry?: FoodLogEntry | null
   meal: MealType
@@ -81,6 +83,7 @@ export function PortionSheet({
     const base = food?.servingG
     const list: { label: string; g: number }[] = []
     if (base) {
+      if (food?.recipe) list.push({ label: '½ Portion', g: Math.round(base / 2) })
       list.push({ label: food?.servingName ?? '1 Portion', g: base })
       list.push({ label: `2× (${formatNumber(base * 2)} g)`, g: base * 2 })
     }
@@ -105,7 +108,8 @@ export function PortionSheet({
             {editableGrams && (
               <>
                 <button className="portion-display" onClick={() => setPad(true)}>
-                  <b>{formatNumber(grams)}</b> g<span>Tippen zum Ändern</span>
+                  <b>{formatNumber(grams)}</b> g
+                  <span>{food?.recipe && food.servingG ? `${formatNumber(Math.round((grams / food.servingG) * 100) / 100)} ${grams === food.servingG ? 'Portion' : 'Portionen'} · tippen zum Ändern` : 'Tippen zum Ändern'}</span>
                 </button>
                 {food && (
                   <div className="chips" style={{ margin: 0, padding: 0, flexWrap: 'wrap' }}>
@@ -123,6 +127,11 @@ export function PortionSheet({
             <button className="btn btn--primary btn--block" disabled={editableGrams && grams <= 0} onClick={() => onSave(grams, meal)}>
               <Check size={20} /> {entry ? 'Speichern' : 'Hinzufügen'}
             </button>
+            {food?.recipe && onOpenRecipe && (
+              <button className="btn btn--block btn--ghost" onClick={onOpenRecipe}>
+                Zutaten ansehen & bearbeiten
+              </button>
+            )}
             {onDelete && (
               <button className="btn btn--block" style={{ color: 'var(--danger)' }} onClick={onDelete}>
                 <Trash2 size={18} /> Löschen

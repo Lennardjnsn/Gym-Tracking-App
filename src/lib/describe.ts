@@ -49,6 +49,11 @@ const UNITS: [RegExp, number | null | 'kg' | 'l'][] = [
   [/^(portion|portionen|teller|schale|schuessel|schussel|bowl)$/, null],
   [/^(messloeffel|messloffel|scoop|scoops)$/, null],
   [/^(riegel|kugel|kugeln|filet|filets)$/, null],
+  [/^(prise|prisen|msp|messerspitze|zweig|zweige|blatt|blaetter|blatter)$/, 1],
+  [/^(schuss)$/, 10],
+  [/^(spritzer)$/, 5],
+  [/^(zehe|zehen|bund|stange|stangen|stiel|stiele|knolle|knollen|kopf|wuerfel|wurfel)$/, null],
+  [/^(pck|pkg|pack|packung|packungen|packchen|paeckchen|tuete|tute)$/, null],
 ]
 
 const STOP = new Set(['und', 'mit', 'dazu', 'etwas', 'bisschen', 'ca', 'circa', 'etwa', 'so', 'noch', 'von', 'vom', 'der', 'die', 'das', 'den', 'dem', 'zum', 'zur', 'als', 'auf', 'aus', 'in', 'im', 'ich', 'hatte', 'habe', 'hab', 'gegessen', 'getrunken', 'heute', 'gestern', 'morgens', 'mittags', 'abends', 'fruehstueck', 'fruhstuck', 'mittagessen', 'abendessen', 'snack', 'zwischendurch', 'morgen', 'mittag', 'abend', 'am', 'zu', 'fuer', 'fur', 'nach', 'vor', 'training'])
@@ -72,7 +77,7 @@ export function bestFood(phrase: string, mine: Food[]): Food | undefined {
   return best?.f
 }
 
-function parsePart(raw: string, mine: Food[]): ParsedItem | string | null {
+export function parsePart(raw: string, mine: Food[]): ParsedItem | string | null {
   let t = normalize(raw).replace(/(\d),(\d)/g, '$1.$2').replace(/½/g, '0.5').replace(/¼/g, '0.25')
   // "150g" → "150 g"
   t = t.replace(/(\d)([a-z])/g, '$1 $2')
@@ -117,8 +122,8 @@ function parsePart(raw: string, mine: Food[]): ParsedItem | string | null {
   else if (typeof unit === 'number') {
     const g = unitWord === 'el' && food.per100.fat > 90 ? 10 : unit // 1 EL Öl ≈ 10 g
     grams = n * g
-    const label: Record<number, string> = { 15: 'EL', 5: 'TL', 250: 'Glas', 200: 'Tasse', 30: 'Handvoll', 10: 'cl' }
-    amount = unit === 1 ? `${grams} ${unitWord === 'ml' ? 'ml' : 'g'}` : `${n.toLocaleString('de-DE')} ${label[unit] ?? unitWord}`
+    const label: Record<number, string> = { 15: 'EL', 5: 'TL', 250: 'Glas', 200: 'Tasse', 30: 'Handvoll' }
+    amount = unit === 1 && /^(g|gr|gramm|ml|milliliter)$/.test(unitWord) ? `${grams} ${unitWord === 'ml' ? 'ml' : 'g'}` : `${n.toLocaleString('de-DE')} ${label[unit] ?? unitWord}`
   } else {
     grams = n * portion
     const name = food.servingName ?? `Portion (${portion} g)`

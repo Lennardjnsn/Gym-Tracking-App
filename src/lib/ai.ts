@@ -91,6 +91,69 @@ export async function analyzeMeal(input: { photo?: Blob; text?: string }): Promi
   }
 }
 
+const RecipeSchema = z.object({
+  title: z.string().describe('Name des Gerichts auf Deutsch'),
+  servings: z.number().describe('Anzahl Portionen laut Rezept; wenn nicht angegeben, sinnvoll schätzen'),
+  ingredients: z.array(
+    z.object({
+      text: z.string().describe('Die Zutatenzeile wie im Rezept, z. B. "2 EL Olivenöl"'),
+      name: z.string().describe('Kurzer deutscher Lebensmittelname, z. B. "Olivenöl"'),
+      grams: z.number().describe('Menge in Gramm (Flüssigkeiten in ml), roh/ungekocht; 0 bei Salz, Pfeffer, Kräutern, Wasser'),
+      kcal: z.number().describe('Kalorien für genau diese Menge'),
+      protein: z.number(),
+      carbs: z.number(),
+      fat: z.number(),
+    }),
+  ),
+  note: z.string().describe('Ein kurzer Satz auf Deutsch, was geschätzt werden musste – oder leer'),
+})
+export type RecipeAnalysis = z.infer<typeof RecipeSchema>
+
+const RECIPE_SYSTEM = `Du liest Rezepte aus Screenshots, Fotos (z. B. Kochbuch, Instagram, TikTok) oder Webseiten-Text und lieferst die Zutatenliste mit Nährwerten.
+- Übernimm jede Zutat des Rezepts genau einmal, auch wenn sie in Abschnitten steht (Teig, Soße …).
+- Rechne Mengenangaben in Gramm der rohen Zutat um (1 EL Öl ≈ 10 g, 1 EL ≈ 15 g, 1 TL ≈ 5 g, 1 Zwiebel ≈ 80 g, 1 Ei ≈ 60 g, 1 Dose Tomaten ≈ 400 g).
+- Nährwerte aus deutschen Nährwerttabellen für die rohe Menge.
+- Salz, Pfeffer, Kräuter, Gewürze und Wasser mit 0 g und 0 kcal aufführen.
+- Ignoriere Zubereitungsschritte, Werbung und Kommentare.
+- Ist kein Rezept zu erkennen, gib eine leere Zutatenliste zurück und erkläre es in "note".`
+
+export async function analyzeRecipe(input: { photos?: Blob[]; text?: string }): Promise<RecipeAnalysis> {
+  const content: Anthropic.Beta.BetaContentBlockParam[] = []
+  for (const p of input.photos ?? []) {
+    content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await imageToBase64(p, 1600) } })
+  }
+  content.push({
+    type: 'text',
+    text: input.text?.trim() ? `Rezept-Text:\n${input.text.trim().slice(0, 20000)}` : input.photos && input.photos.length > 1 ? 'Diese Bilder gehören zu einem Rezept.' : 'Lies das Rezept auf diesem Bild.',
+  })
+  try {
+    const response = await client().beta.messages.parse({
+      model: 'claude-opus-5-5',
+      max_tokens: 16000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: { effort: 'low', format: betaZodOutputFormat(RecipeSchema) },
+      system: RECIPE_SYSTEM,
+      messages: [{ role: 'user', content }],
+    })
+    if (response.stop_reason === 'refusal') throw new Error('Die KI konnte dieses Rezept nicht auswerten.')
+    if (!response.parsed_output) throw new Error('Die Antwort der KI war unvollständig – bitte nochmal versuchen.')
+    return response.parsed_output
+  } catch (e) {
+    throw friendly(e)
+  }
+}
+
+function friendly(e: unknown): unknown {
+  if (e instanceof Anthropic.AuthenticationError) return new Error('Der KI-Schlüssel ist ungültig. Prüfe ihn unter Profil → KI-Erkennung.')
+  if (e instanceof Anthropic.PermissionDeniedError) return new Error('Der KI-Schlüssel hat keine Berechtigung (Guthaben aufgeladen?).')
+  if (e instanceof Anthropic.RateLimitError) return new Error('Zu viele Anfragen – bitte kurz warten.')
+  if (e instanceof Anthropic.BadRequestError) return new Error(`Anfrage abgelehnt: ${e.message}`)
+  if (e instanceof Anthropic.APIConnectionError) return new Error('Keine Verbindung zur KI – bist du online?')
+  if (e instanceof Anthropic.APIError) return new Error(`KI-Fehler (${e.status ?? '?'})`)
+  return e
+}
+
 /** Cheap check that the key works. */
 export async function testApiKey(): Promise<void> {
   try {

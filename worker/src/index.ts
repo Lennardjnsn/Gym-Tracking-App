@@ -1,5 +1,6 @@
 import { dueBetween, type Due, type Reminders } from './schedule'
 import { sendPush, type PushSubscriptionJSON, type Vapid } from './webpush'
+import { fetchRecipe } from './recipe'
 
 /**
  * Setlist push server.
@@ -92,7 +93,7 @@ export default {
 
     const text = await req.text()
     if (text.length > MAX_BODY) return json({ error: 'too large' }, 413, h)
-    let body: { subscription?: unknown; tz?: unknown; reminders?: Partial<Reminders>; inMinutes?: number; endpoint?: string }
+    let body: { subscription?: unknown; tz?: unknown; reminders?: Partial<Reminders>; inMinutes?: number; endpoint?: string; url?: string }
     try {
       body = JSON.parse(text)
     } catch {
@@ -100,6 +101,17 @@ export default {
     }
 
     switch (url.pathname) {
+      case '/recipe': {
+        // only for the app itself – not an open proxy
+        const origin = req.headers.get('Origin') ?? ''
+        if (!env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).includes(origin)) return json({ error: 'forbidden' }, 403, h)
+        if (typeof body.url !== 'string' || body.url.length > 2000) return json({ error: 'invalid' }, 400, h)
+        try {
+          return json(await fetchRecipe(body.url), 200, h)
+        } catch (e) {
+          return json({ error: e instanceof Error ? e.message : 'failed' }, 502, h)
+        }
+      }
       case '/subscribe': {
         if (!validSub(body.subscription) || !validTz(body.tz)) return json({ error: 'invalid' }, 400, h)
         const key = await keyFor(body.subscription.endpoint)

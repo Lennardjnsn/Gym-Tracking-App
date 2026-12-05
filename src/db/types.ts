@@ -185,7 +185,27 @@ export interface Nutrients {
   fat: number
 }
 
-export type FoodSource = 'builtin' | 'off' | 'custom' | 'ai'
+export type FoodSource = 'builtin' | 'off' | 'custom' | 'ai' | 'recipe'
+
+/** One line of a recipe, e.g. "500 g Hackfleisch" */
+export interface RecipeIngredient {
+  /** original line from the recipe */
+  text: string
+  name: string
+  grams: number
+  /** nutrients per 100 g – missing for spices and unrecognized lines */
+  per100?: Nutrients
+  foodId?: string
+  kind: 'food' | 'spice' | 'unknown'
+  on: boolean
+}
+
+export interface RecipeInfo {
+  servings: number
+  ingredients: RecipeIngredient[]
+  url?: string
+  importedFrom: 'link' | 'photo' | 'text'
+}
 
 export interface Food {
   id: string
@@ -205,6 +225,8 @@ export interface Food {
   useCount: number
   lastUsed?: number
   favorite?: boolean
+  /** set for own recipes: per100/servingG are computed from the ingredients */
+  recipe?: RecipeInfo
 }
 
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack'

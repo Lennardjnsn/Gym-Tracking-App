@@ -2071,3 +2071,17 @@ button.card:active, .nudge:active, .add-actions button:active, .voice-btn:active
 .quick-pill:active { transform: scale(0.94); }
 .btn--lg { min-height: 56px; font-size: 17px; }
 .ex-card { scroll-margin-top: calc(var(--safe-top) + 64px); }
+
+/* voice logging is the fastest way in – make it the hero of the day view */
+.voice-hero {
+  display: flex; align-items: center; gap: 14px; width: 100%; text-align: left;
+  margin: 0 0 10px; padding: 16px; border-radius: var(--radius-lg);
+  background: var(--accent); color: var(--accent-ink);
+  transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.voice-hero:active { transform: scale(0.97); }
+.voice-hero__mic { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; flex: none; background: color-mix(in srgb, var(--accent-ink) 14%, transparent); }
+.voice-hero__text b { display: block; font-size: 19px; letter-spacing: -0.01em; }
+.voice-hero__text small { display: block; font-size: 14px; opacity: 0.8; margin-top: 2px; line-height: 1.35; }
+.add-actions .add-actions__voice { background: var(--accent); color: var(--accent-ink); }
+.add-actions .add-actions__voice svg { color: var(--accent-ink); }

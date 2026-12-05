@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { CoachBox, useCoach } from '../components/Coach'
 import {
   Mic,
-  Barcode, Camera, ChefHat, ChevronLeft, ChevronRight, Copy, Flame, Lightbulb, Loader2, MessageSquareText, Plus, Search, Settings2, Sparkles, Zap,
+  Barcode, Camera, ChefHat, ChevronLeft, ChevronRight, Copy, Flame, Lightbulb, Loader2, Plus, Search, Settings2, Sparkles, Zap,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -22,7 +22,7 @@ import type { ActivityLevel, Food, FoodLogEntry, Goal, MealType, Nutrients, Sex,
 import { useActiveWorkout } from '../db/workouts'
 import { BUILTIN_FOODS, FOOD_CATEGORIES, searchFoods } from '../lib/foods'
 import { parseMealText, type ParsedMeal } from '../lib/describe'
-import { speechSupported, useSpeech } from '../lib/speech'
+import { useSpeech } from '../lib/speech'
 import { formatNumber } from '../lib/format'
 import { adviseMeal, usualTrainingHour } from '../lib/mealAdvice'
 import {
@@ -82,6 +82,14 @@ export function NutritionPage() {
   const foodTips = (coach?.insights ?? []).filter((i) => i.area !== 'training' && i.id !== 'setup-food' && i.id !== 'weigh').slice(0, 1)
   const active = useActiveWorkout()
   const { settings, weightKg, targets, trainingKcal, data } = useDayContext(date)
+  // voice logging right on the day view – no page change, so the mic/keyboard opens instantly
+  const [voice, setVoice] = useState(false)
+  const [voiceText, setVoiceText] = useState('')
+  const speech = useSpeech(setVoiceText)
+  const openVoice = () => {
+    setVoice(true)
+    if (speech.supported) speech.start(voiceText)
+  }
   const [editing, setEditing] = useState<FoodLogEntry | null>(null)
   // one-tap suggestions for empty meals ("wie üblich" / "wie gestern")
   const suggestions = useLiveQuery(async () => {
@@ -157,16 +165,16 @@ export function NutritionPage() {
         </button>
       )}
 
-      <div className="quick-add">
-        {speechSupported() && (
-          <button className="btn btn--primary" onClick={() => navigate(`/nutrition/add?voice=1&meal=${mealForTime()}&date=${date}`)}>
-            <Mic size={18} /> Essen sagen
-          </button>
-        )}
-        <button className={`btn${speechSupported() ? '' : ' btn--primary'}`} onClick={() => add(mealForTime())}>
-          <Plus size={18} /> {speechSupported() ? 'Eintragen' : 'Essen eintragen'}
-        </button>
-      </div>
+      <button className="voice-hero" onClick={openVoice}>
+        <span className="voice-hero__mic"><Mic size={26} /></span>
+        <span className="voice-hero__text">
+          <b>Essen sagen</b>
+          <small>Sprich einfach, was du gegessen hast – Plates trägt es ein</small>
+        </span>
+      </button>
+      <button className="btn btn--block" style={{ marginBottom: 20 }} onClick={() => add(mealForTime())}>
+        <Search size={18} /> Suchen, Foto oder Barcode
+      </button>
 
       {isToday && foodTips.length > 0 && (
         <Section>
@@ -250,6 +258,34 @@ export function NutritionPage() {
         </p>
       )}
 
+      <DescribeSheet
+        open={voice}
+        text={voiceText}
+        onText={setVoiceText}
+        meal={mealForTime()}
+        mine={myFoods ?? []}
+        analyzing={false}
+        speech={speech}
+        onClose={() => {
+          speech.stop()
+          setVoice(false)
+        }}
+        onSave={async (parsed, m) => {
+          speech.stop()
+          const day = parsed.dayOffset ? shiftDate(date, parsed.dayOffset) : date
+          const ids: string[] = []
+          for (const it of parsed.items) ids.push(await logFood(it.food, it.grams, m, day))
+          setVoice(false)
+          setVoiceText('')
+          toast(`${parsed.items.length} ${parsed.items.length === 1 ? 'Eintrag' : 'Einträge'} gespeichert${parsed.dayOffset ? ' (gestern)' : ''}`, { undo: () => deleteEntries(ids) })
+        }}
+        onAi={() => {
+          speech.stop()
+          setVoice(false)
+          navigate(`/nutrition/add?meal=${mealForTime()}&date=${date}&ai=${encodeURIComponent(voiceText)}`)
+          setVoiceText('')
+        }}
+      />
       <PortionSheet
         entry={editing}
         meal={editing?.meal ?? 'snack'}
@@ -378,16 +414,24 @@ export function AddFoodPage() {
   const speech = useSpeech(setDescribeText)
   const openVoice = () => {
     setDescribe(true)
-    speech.start(describeText)
+    if (speech.supported) speech.start(describeText)
   }
   // deep link from the day view: open straight into dictation
   const voiceParam = params.get('voice') === '1'
   useEffect(() => {
     if (!voiceParam) return
     setDescribe(true)
-    speech.start()
+    if (speech.supported) speech.start()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voiceParam])
+  // AI estimate handed over from the day view's voice sheet
+  const aiParam = params.get('ai')
+  useEffect(() => {
+    if (!aiParam) return
+    setDescribeText(aiParam)
+    void runAnalysis({ text: aiParam })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aiParam])
   const [analyzing, setAnalyzing] = useState(false)
   const [review, setReview] = useState<{ items: ReviewItem[]; note?: string; photoUrl?: string } | null>(null)
   const photoInput = useRef<HTMLInputElement>(null)
@@ -487,17 +531,10 @@ export function AddFoodPage() {
           <Barcode size={24} />
           Barcode
         </button>
-        {speech.supported ? (
-          <button onClick={openVoice} disabled={analyzing}>
-            <Mic size={24} />
-            Sprechen
-          </button>
-        ) : (
-          <button onClick={() => setDescribe(true)} disabled={analyzing}>
-            <MessageSquareText size={24} />
-            Beschreiben
-          </button>
-        )}
+        <button className="add-actions__voice" onClick={openVoice} disabled={analyzing}>
+          <Mic size={24} />
+          Sprechen
+        </button>
         <button onClick={() => setRecipe({ open: true, edit: null })}>
           <ChefHat size={24} />
           Rezept
@@ -716,30 +753,36 @@ function DescribeSheet({
   }, [parsed.meal, initialMeal, mealTouched])
   const total = sumNutrients(parsed.items.map((i) => i.nutrients))
   const hasKey = !!localStorage.getItem('setlist-ai-key')
+  const area = useRef<HTMLTextAreaElement>(null)
 
   return (
-    <Sheet open={open} onClose={onClose} title={speech.supported ? 'Sag, was du gegessen hast' : 'Mahlzeit beschreiben'}>
+    <Sheet open={open} onClose={onClose} title="Sag, was du gegessen hast">
       <div className="stack">
-        {speech.supported && (
-          <button
-            className={`voice-btn${speech.listening ? ' voice-btn--on' : ''}`}
-            onClick={() => (speech.listening ? speech.stop() : speech.start(text))}
-            aria-label={speech.listening ? 'Zuhören beenden' : 'Sprechen'}
-          >
-            <span className="voice-btn__mic"><Mic size={28} /></span>
-            <span className="voice-btn__label">
-              <b>{speech.listening ? 'Ich höre zu …' : text.trim() ? 'Weiter sprechen' : 'Tippen & sprechen'}</b>
-              <small>{speech.listening ? 'Sprich einfach – stoppt bei einer Pause von selbst' : '„Zwei Eier, 150 Gramm Hähnchen und eine Banane“'}</small>
-            </span>
-          </button>
-        )}
+        <button
+          className={`voice-btn${speech.listening ? ' voice-btn--on' : ''}`}
+          onClick={() => (speech.supported ? (speech.listening ? speech.stop() : speech.start(text)) : area.current?.focus())}
+          aria-label={speech.listening ? 'Zuhören beenden' : 'Sprechen'}
+        >
+          <span className="voice-btn__mic"><Mic size={28} /></span>
+          <span className="voice-btn__label">
+            <b>{speech.listening ? 'Ich höre zu …' : !speech.supported ? 'Tippe 🎤 auf der Tastatur' : text.trim() ? 'Weiter sprechen' : 'Tippen & sprechen'}</b>
+            <small>
+              {speech.listening
+                ? 'Sprich einfach – stoppt bei einer Pause von selbst'
+                : !speech.supported
+                  ? 'Das Mikrofon unten rechts auf der iPhone-Tastatur – dann einfach lossprechen'
+                  : '„Zwei Eier, 150 Gramm Hähnchen und eine Banane“'}
+            </small>
+          </span>
+        </button>
         {speech.error && <p className="error-text" style={{ margin: '-4px 4px 0' }}>{speech.error}</p>}
         <div className="list">
           <div className="field field--stacked">
             <textarea
+              ref={area}
               autoFocus={!speech.supported}
               rows={2}
-              placeholder={speech.supported ? 'Oder hier tippen …' : 'z. B. 2 Eier, 150 g Hähnchenbrust und eine Banane – oder 🎤 auf der Tastatur antippen'}
+              placeholder={speech.supported ? 'Oder hier tippen …' : 'z. B. 2 Eier, 150 g Hähnchen und eine Banane'}
               value={text}
               onChange={(e) => onText(e.target.value)}
               onFocus={() => speech.listening && speech.stop()}

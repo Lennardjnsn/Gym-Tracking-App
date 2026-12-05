@@ -30,7 +30,9 @@ const portion = (f: Food) => f.servingG ?? 100
 function pool(mine: Food[]): Food[] {
   const own = [...mine].filter((f) => f.per100.kcal > 20).sort((a, b) => b.useCount - a.useCount)
   const ids = new Set(own.map((f) => f.id))
-  return [...own, ...BUILTIN_FOODS.filter((f) => !ids.has(f.id) && !/Cola|Bier|Pizza|Döner|Burger|Pommes|Schokolade|Butter|Öl|Honig/.test(f.name))]
+  const ok = new Set(['fleisch', 'fisch', 'milch', 'kaese', 'brot', 'getreide', 'kartoffel', 'huelsen', 'obst', 'sport'])
+  const avoid = /Wurst|Würstchen|Salami|Bacon|Schinken|Leberkäse|Schnitzel \(paniert|Nuggets|Schweinebauch|Ente|Pommes|Kroketten|Croissant|Bratkartoffeln|Kartoffelsalat|Pudding|Fruchtjoghurt|Sahne|Crème|Rosinen|Datteln|Knuspermüsli|Cornflakes|Calamari|Fischstäbchen|Matjes|Makrele|\(roh\)/
+  return [...own, ...BUILTIN_FOODS.filter((f) => !ids.has(f.id) && ok.has(f.category ?? '') && !avoid.test(f.name))]
 }
 
 const round5 = (g: number) => Math.max(5, Math.round(g / 5) * 5)

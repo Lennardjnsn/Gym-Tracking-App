@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
-  Barcode, Camera, ChevronLeft, ChevronRight, Copy, Flame, Lightbulb, Loader2, MessageSquareText, Plus, Search, Settings2, Zap,
+  Barcode, Camera, ChevronLeft, ChevronRight, Copy, Flame, Lightbulb, Loader2, MessageSquareText, Plus, Search, Settings2, Sparkles, Zap,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -17,7 +17,8 @@ import {
 import { updateSettings, useSettings } from '../db/settings'
 import type { ActivityLevel, Food, FoodLogEntry, Goal, MealType, Nutrients, Sex, TrainingProfile } from '../db/types'
 import { useActiveWorkout } from '../db/workouts'
-import { BUILTIN_FOODS, matchFood } from '../lib/foods'
+import { BUILTIN_FOODS, FOOD_CATEGORIES, searchFoods } from '../lib/foods'
+import { parseMealText, type ParsedMeal } from '../lib/describe'
 import { formatNumber } from '../lib/format'
 import { adviseMeal, usualTrainingHour } from '../lib/mealAdvice'
 import {
@@ -347,12 +348,9 @@ export function AddFoodPage() {
   const mealLabel = MEALS.find((m) => m.id === meal)!.label
 
   // local results: own/recent foods first, then built-in
-  const local = useMemo(() => {
-    if (!query.trim()) return []
-    const own = (mine ?? []).filter((f) => matchFood(f, query)).sort((a, b) => b.useCount - a.useCount)
-    const ids = new Set(own.map((f) => f.id))
-    return [...own, ...BUILTIN_FOODS.filter((f) => !ids.has(f.id) && matchFood(f, query))].slice(0, 30)
-  }, [query, mine])
+  const local = useMemo(() => (query.trim() ? searchFoods(query, mine ?? []) : []), [query, mine])
+  const [cat, setCat] = useState<string | null>(null)
+  const catFoods = useMemo(() => (cat ? BUILTIN_FOODS.filter((f) => f.category === cat) : []), [cat])
 
   // online search (debounced)
   useEffect(() => {
@@ -413,10 +411,11 @@ export function AddFoodPage() {
 
   const done = (text = 'Eingetragen') => {
     toast(text)
-    navigate(-1)
+    // opened via deep link (e.g. a notification) → there is no page to go back to
+    if ((window.history.state?.idx ?? 0) > 0) navigate(-1)
+    else navigate(`/nutrition${date !== localDate() ? `?date=${date}` : ''}`, { replace: true })
   }
 
-  const list = query.trim() ? local : (recent ?? [])
 
   return (
     <main className="screen">
@@ -455,16 +454,29 @@ export function AddFoodPage() {
         <input type="search" placeholder="Lebensmittel oder Produkt suchen" value={query} onChange={(e) => setQuery(e.target.value)} enterKeyHint="search" />
       </label>
 
-      <Section title={query.trim() ? 'Treffer' : 'Zuletzt gegessen'}>
-        {list.length > 0 ? (
+      {!query.trim() && (
+        <div className="cat-chips" role="tablist" aria-label="Kategorien">
+          <button className={`chip${cat === null ? ' active' : ''}`} onClick={() => setCat(null)}>
+            🕘 Zuletzt
+          </button>
+          {FOOD_CATEGORIES.map((c) => (
+            <button key={c.id} className={`chip${cat === c.id ? ' active' : ''}`} onClick={() => setCat(c.id)}>
+              {c.emoji} {c.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <Section title={query.trim() ? 'Treffer' : cat ? FOOD_CATEGORIES.find((c) => c.id === cat)!.label : 'Zuletzt gegessen'}>
+        {(query.trim() ? local : cat ? catFoods : (recent ?? [])).length > 0 ? (
           <div className="list">
-            {list.map((f) => (
+            {(query.trim() ? local : cat ? catFoods : (recent ?? [])).map((f) => (
               <Row key={f.id} title={f.name} sub={foodSub(f)} chevron onClick={() => setPortion(f)} />
             ))}
           </div>
         ) : (
           <p className="hint" style={{ margin: '0 4px', fontSize: 14 }}>
-            {query.trim() ? 'Nichts in deinen Lebensmitteln gefunden.' : 'Hier erscheinen die Lebensmittel, die du zuletzt eingetragen hast.'}
+            {query.trim() ? 'Nichts in der Datenbank gefunden – schau bei den Produkten unten oder lege es selbst an.' : 'Hier erscheinen die Lebensmittel, die du zuletzt eingetragen hast. Oder stöbere oben in den Kategorien.'}
           </p>
         )}
       </Section>
@@ -534,31 +546,26 @@ export function AddFoodPage() {
           setPortion(f)
         }}
       />
-      <Sheet open={describe} onClose={() => setDescribe(false)} title="Mahlzeit beschreiben">
-        <div className="stack">
-          <div className="list">
-            <div className="field field--stacked">
-              <textarea
-                autoFocus
-                placeholder="z. B. 2 Rühreier mit Toast und ein Glas O-Saft"
-                value={describeText}
-                onChange={(e) => setDescribeText(e.target.value)}
-              />
-            </div>
-          </div>
-          <button
-            className="btn btn--primary btn--block"
-            disabled={!describeText.trim()}
-            onClick={() => {
-              setDescribe(false)
-              runAnalysis({ text: describeText })
-            }}
-          >
-            Analysieren
-          </button>
-          <p className="hint" style={{ fontSize: 12, margin: 0, textAlign: 'center' }}>Die KI zerlegt deine Beschreibung in Zutaten mit Mengen.</p>
-        </div>
-      </Sheet>
+      <DescribeSheet
+        open={describe}
+        text={describeText}
+        onText={setDescribeText}
+        meal={meal}
+        mine={mine ?? []}
+        analyzing={analyzing}
+        onClose={() => setDescribe(false)}
+        onSave={async (parsed, m) => {
+          const day = parsed.dayOffset ? shiftDate(date, parsed.dayOffset) : date
+          for (const it of parsed.items) await logFood(it.food, it.grams, m, day)
+          setDescribe(false)
+          setDescribeText('')
+          done(`${parsed.items.length} ${parsed.items.length === 1 ? 'Eintrag' : 'Einträge'} gespeichert${parsed.dayOffset ? ' (gestern)' : ''}`)
+        }}
+        onAi={() => {
+          setDescribe(false)
+          runAnalysis({ text: describeText })
+        }}
+      />
       <ReviewSheet
         items={review?.items ?? null}
         note={review?.note}
@@ -582,6 +589,103 @@ function foodSub(f: Food) {
   const per = f.servingG ? `${f.servingName ?? 'Portion'} ${formatNumber(f.servingG)} g` : '100 g'
   const factor = (f.servingG ?? 100) / 100
   return `${f.brand ? `${f.brand} · ` : ''}${per} · ${formatNumber(Math.round(f.per100.kcal * factor))} kcal · E ${formatNumber(Math.round(f.per100.protein * factor))} g`
+}
+
+// ───────────────────────── Describe (local, instant) ─────────────────────────
+
+function DescribeSheet({
+  open, text, onText, meal: initialMeal, mine, analyzing, onClose, onSave, onAi,
+}: {
+  open: boolean
+  text: string
+  onText: (t: string) => void
+  meal: MealType
+  mine: Food[]
+  analyzing: boolean
+  onClose: () => void
+  onSave: (parsed: ParsedMeal, meal: MealType) => void
+  onAi: () => void
+}) {
+  const [meal, setMeal] = useState(initialMeal)
+  const [mealTouched, setMealTouched] = useState(false)
+  const parsed = useMemo(() => parseMealText(text, mine), [text, mine])
+  useEffect(() => {
+    if (!open) setMealTouched(false)
+  }, [open])
+  useEffect(() => {
+    if (!mealTouched) setMeal(parsed.meal ?? initialMeal)
+  }, [parsed.meal, initialMeal, mealTouched])
+  const total = sumNutrients(parsed.items.map((i) => i.nutrients))
+  const hasKey = !!localStorage.getItem('setlist-ai-key')
+
+  return (
+    <Sheet open={open} onClose={onClose} title="Mahlzeit beschreiben">
+      <div className="stack">
+        <div className="list">
+          <div className="field field--stacked">
+            <textarea
+              autoFocus
+              rows={2}
+              placeholder="z. B. 2 Eier, 150 g Hähnchenbrust und eine Banane"
+              value={text}
+              onChange={(e) => onText(e.target.value)}
+            />
+          </div>
+        </div>
+
+        {parsed.items.length > 0 && (
+          <>
+            <div className="list">
+              {parsed.items.map((it, i) => (
+                <div key={i} className="row">
+                  <div className="row__main">
+                    <div className="row__title">{it.food.name}</div>
+                    <div className="row__sub">
+                      {it.amount}
+                      {!/^\d+ (g|ml)$/.test(it.amount) ? ` · ${formatNumber(it.grams)} g` : ''} · E {formatNumber(Math.round(it.nutrients.protein))} g
+                    </div>
+                  </div>
+                  <span className="row__value">{formatNumber(it.nutrients.kcal)} kcal</span>
+                </div>
+              ))}
+            </div>
+            <div className="macro-tiles">
+              <div><b>{formatNumber(Math.round(total.kcal))}</b><span>kcal</span></div>
+              <div><b>{formatNumber(Math.round(total.protein))} g</b><span>Eiweiß</span></div>
+              <div><b>{formatNumber(Math.round(total.carbs))} g</b><span>Kohlenh.</span></div>
+              <div><b>{formatNumber(Math.round(total.fat))} g</b><span>Fett</span></div>
+            </div>
+          </>
+        )}
+        {parsed.unknown.length > 0 && (
+          <p className="hint" style={{ fontSize: 13, margin: '0 4px' }}>
+            Nicht erkannt: <b>{parsed.unknown.join(', ')}</b>
+            {hasKey ? ' – die KI kann das schätzen.' : ' – such es einzeln oder schreib es anders, z. B. „200 g Reis“.'}
+          </p>
+        )}
+        {!text.trim() && (
+          <p className="hint" style={{ fontSize: 13, margin: '0 4px', lineHeight: 1.5 }}>
+            Schreib einfach, was du gegessen hast – mit Mengen wie „150 g“, „2 Scheiben“, „1 Glas“ oder ohne (dann nimmt Setlist eine übliche Portion).
+            Wörter wie „mittags“ oder „gestern“ werden erkannt.
+          </p>
+        )}
+
+        {parsed.items.length > 0 && (
+          <>
+            <Segmented value={meal} onChange={(m) => { setMeal(m); setMealTouched(true) }} options={MEALS.map((m) => ({ value: m.id, label: m.label.replace('essen', '').replace('Frühstück', 'Früh') }))} />
+            <button className="btn btn--primary btn--block" onClick={() => onSave(parsed, meal)}>
+              <Plus size={20} /> {parsed.items.length} {parsed.items.length === 1 ? 'Eintrag' : 'Einträge'} speichern{parsed.dayOffset ? ' (gestern)' : ''}
+            </button>
+          </>
+        )}
+        {hasKey && text.trim() && (
+          <button className="btn btn--block" disabled={analyzing} onClick={onAi}>
+            <Sparkles size={18} /> {parsed.unknown.length ? 'Mit KI schätzen' : 'Lieber mit KI schätzen'}
+          </button>
+        )}
+      </div>
+    </Sheet>
+  )
 }
 
 // ───────────────────────── Setup (BMR & targets) ─────────────────────────

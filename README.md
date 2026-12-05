@@ -24,6 +24,7 @@ npm run build    # Produktions-Build nach dist/
 3b. ✅ Planbibliothek (5×5, PPL, Oberkörper/Unterkörper …), Übungsvorschläge, Körpergewicht mit Grafik, Wochenziel, Serien, XP und Abzeichen
 3c. ✅ Ernährung: Grundumsatz & Tagesziele (Training wird dazugerechnet), Suche, Barcode (Open Food Facts), Foto/Text-Erkennung mit Claude (eigener Schlüssel), Essens-Tipps vor/nach dem Training, Kalender-Erinnerungen, Vergleich mit dem letzten Training & Ziele fürs nächste Mal
 3d. ✅ Echte Push-Mitteilungen über einen eigenen Cloudflare Worker (`worker/`): Training, Mahlzeiten, Wiegen, Eiweiß-Check am Abend, Essen nach dem Training – Text entsteht auf dem Gerät
+3e. ✅ Lebensmittel-Datenbank mit ~280 Grundlebensmitteln in 16 Kategorien, Synonym-Suche, „Beschreiben“ rechnet sofort offline (Mengen, Portionen, Mahlzeit, „gestern“)
 4. Weitere Statistiken, Teilen als Bild
 5. Körperdaten, Cardio & Aktivitäten, Teilen als Bild
 6. Native App-Store-Version

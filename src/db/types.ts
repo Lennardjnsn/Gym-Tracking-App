@@ -197,6 +197,10 @@ export interface Food {
   /** a typical portion, e.g. 1 egg = 60 g */
   servingG?: number
   servingName?: string
+  /** built-in category (see FOOD_CATEGORIES) */
+  category?: string
+  /** extra search words, e.g. "Eier Hühnerei" */
+  synonyms?: string
   source: FoodSource
   useCount: number
   lastUsed?: number

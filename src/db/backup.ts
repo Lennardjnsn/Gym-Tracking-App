@@ -24,13 +24,13 @@ export async function createBackup(): Promise<BackupFile> {
 export async function exportBackup(): Promise<'shared' | 'downloaded' | 'cancelled'> {
   const backup = await createBackup()
   const date = new Date().toISOString().slice(0, 10)
-  const fileName = `setlist-backup-${date}.json`
+  const fileName = `plateau-backup-${date}.json`
   const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' })
   const file = new File([blob], fileName, { type: 'application/json' })
 
   if (navigator.canShare?.({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], title: 'Setlist Backup' })
+      await navigator.share({ files: [file], title: 'Plateau Backup' })
       return 'shared'
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return 'cancelled'
@@ -60,7 +60,7 @@ export function parseBackup(text: string): { backup: BackupFile; summary: Backup
   }
   const b = parsed as Partial<BackupFile>
   if (b?.format !== FORMAT || typeof b.data !== 'object' || b.data === null) {
-    throw new Error('Die Datei ist kein Setlist-Backup.')
+    throw new Error('Die Datei ist kein Plateau-Backup.')
   }
   if ((b.version ?? 0) > FORMAT_VERSION) {
     throw new Error('Das Backup stammt aus einer neueren App-Version. Bitte zuerst die App aktualisieren.')

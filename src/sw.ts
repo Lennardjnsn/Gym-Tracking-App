@@ -28,7 +28,7 @@ self.addEventListener('push', (event) => {
       try {
         n = await composeNotification(data)
       } catch {
-        n = { title: 'Setlist', body: 'Bleib dran – öffne die App für deinen Tagesstand.', path: '#/training', tag: data.kind }
+        n = { title: 'Plateau', body: 'Bleib dran – öffne die App für deinen Tagesstand.', path: '#/training', tag: data.kind }
       }
       await self.registration.showNotification(n.title, {
         body: n.body,

@@ -65,7 +65,7 @@ export function TrainingPage() {
         <button className="card onb-card" onClick={() => navigate('/onboarding')}>
           <Sparkles size={24} />
           <div style={{ flex: 1, textAlign: 'left' }}>
-            <div style={{ fontWeight: 700 }}>Setlist auf dich einstellen</div>
+            <div style={{ fontWeight: 700 }}>Plateau auf dich einstellen</div>
             <div className="hint" style={{ fontSize: 14 }}>
               6 Fragen → passende Vorgaben und ein Trainingsplan für dich
             </div>
@@ -239,7 +239,7 @@ function TodayNudges({ next, hideTraining, onStart }: { next?: Routine; hideTrai
         <span className="nudge__icon"><Apple size={18} /></span>
         <span style={{ flex: 1 }}>
           <b>Kalorienbedarf berechnen</b>
-          <small>Größe, Alter & Aktivität – dann passt Setlist Essen und Training aneinander an</small>
+          <small>Größe, Alter & Aktivität – dann passt Plateau Essen und Training aneinander an</small>
         </span>
         <ChevronRight size={18} color="var(--text-3)" />
       </button>,

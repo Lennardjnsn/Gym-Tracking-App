@@ -136,7 +136,7 @@ export function NutritionPage() {
           <div style={{ flex: 1, textAlign: 'left' }}>
             <div style={{ fontWeight: 700 }}>Kalorienbedarf berechnen</div>
             <div className="hint" style={{ fontSize: 14 }}>
-              Mit {missingForTargets({ ...settings.profile!, bodyWeightKg: weightKg }).join(', ') || 'deinen Daten'} berechnet Setlist deinen Grundumsatz und deine Ziele.
+              Mit {missingForTargets({ ...settings.profile!, bodyWeightKg: weightKg }).join(', ') || 'deinen Daten'} berechnet Plateau deinen Grundumsatz und deine Ziele.
             </div>
           </div>
           <ChevronRight size={20} />
@@ -665,7 +665,7 @@ function DescribeSheet({
         )}
         {!text.trim() && (
           <p className="hint" style={{ fontSize: 13, margin: '0 4px', lineHeight: 1.5 }}>
-            Schreib einfach, was du gegessen hast – mit Mengen wie „150 g“, „2 Scheiben“, „1 Glas“ oder ohne (dann nimmt Setlist eine übliche Portion).
+            Schreib einfach, was du gegessen hast – mit Mengen wie „150 g“, „2 Scheiben“, „1 Glas“ oder ohne (dann nimmt Plateau eine übliche Portion).
             Wörter wie „mittags“ oder „gestern“ werden erkannt.
           </p>
         )}
@@ -758,7 +758,7 @@ export function NutritionSetupPage() {
         </div>
       </Section>
 
-      <Section title="Alltag (ohne Training)" footer="Dein Training rechnet Setlist an Trainingstagen automatisch dazu.">
+      <Section title="Alltag (ohne Training)" footer="Dein Training rechnet Plateau an Trainingstagen automatisch dazu.">
         <div className="stack">
           {(Object.keys(ACTIVITY_LABELS) as ActivityLevel[]).map((a) => (
             <button key={a} className={`choice${(p.activity ?? 'light') === a ? ' active' : ''}`} onClick={() => set({ activity: a })}>

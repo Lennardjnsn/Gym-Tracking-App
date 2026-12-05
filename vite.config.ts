@@ -19,8 +19,8 @@ export default defineConfig({
       filename: 'sw.ts',
       includeAssets: ['icons/*.png', 'icons/*.svg'],
       manifest: {
-        name: 'Setlist',
-        short_name: 'Setlist',
+        name: 'Plateau',
+        short_name: 'Plateau',
         description: 'Dein Krafttraining – schnell erfasst, klar ausgewertet.',
         lang: 'de',
         start_url: '.',

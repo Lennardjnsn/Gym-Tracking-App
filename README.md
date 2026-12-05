@@ -1,4 +1,4 @@
-# Setlist
+# Plateau
 
 Persönlicher Gym-Tracker als Web-App (PWA) für das iPhone: schnell Sätze erfassen, Pläne nutzen, Fortschritt sehen.
 

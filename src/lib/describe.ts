@@ -1,5 +1,5 @@
 import type { Food, MealType, Nutrients } from '../db/types'
-import { BUILTIN_FOODS, foodScore, normalize, stem } from './foods'
+import { BUILTIN_FOODS, foodScore, normalize, stem, tokens, wordScore } from './foods'
 import { scale } from './nutrition'
 
 /**
@@ -16,9 +16,19 @@ export interface ParsedItem {
   amount: string
 }
 
+/** A part nothing local matched – kept with its amount so it can still be resolved (product search, kcal guess). */
+export interface OpenPart {
+  text: string
+  amount: Amount
+  words: string[]
+  /** a local food that covers part of it ("Rapunzel Nussmus" → Nussmus): the first suggestion */
+  fallback?: Food
+}
+
 export interface ParsedMeal {
   items: ParsedItem[]
   unknown: string[]
+  open: OpenPart[]
   meal?: MealType
   /** -1 = yesterday */
   dayOffset: number
@@ -44,6 +54,7 @@ const UNITS: [RegExp, number | null | 'kg' | 'l'][] = [
   [/^(dose|dosen)$/, null],
   [/^(flasche|flaschen)$/, null],
   [/^(handvoll)$/, 30],
+  [/^(tafel|tafeln)$/, 100],
   [/^(scheibe|scheiben)$/, null],
   [/^(stueck|stuck|stk|st)$/, null],
   [/^(portion|portionen|teller|schale|schuessel|schussel|bowl)$/, null],
@@ -56,7 +67,7 @@ const UNITS: [RegExp, number | null | 'kg' | 'l'][] = [
   [/^(pck|pkg|pack|packung|packungen|packchen|paeckchen|tuete|tute)$/, null],
 ]
 
-const STOP = new Set(['und', 'mit', 'dazu', 'etwas', 'bisschen', 'ca', 'circa', 'etwa', 'so', 'noch', 'von', 'vom', 'der', 'die', 'das', 'den', 'dem', 'zum', 'zur', 'als', 'auf', 'aus', 'in', 'im', 'ich', 'hatte', 'habe', 'hab', 'gegessen', 'getrunken', 'heute', 'gestern', 'morgens', 'mittags', 'abends', 'fruehstueck', 'fruhstuck', 'mittagessen', 'abendessen', 'snack', 'zwischendurch', 'morgen', 'mittag', 'abend', 'am', 'zu', 'fuer', 'fur', 'nach', 'vor', 'training'])
+const STOP = new Set(['basilikum', 'petersilie', 'schnittlauch', 'dill', 'koriander', 'salz', 'pfeffer', 'kraeuter', 'krauter', 'gewuerze', 'gewurze', 'gewuerz', 'gewurz', 'oregano', 'zimt', 'chili', 'flocken', 'stueckchen', 'stuckchen', 'bisschen', 'wenig', 'paar', 'grosse', 'grosser', 'grosses', 'grossen', 'kleine', 'kleiner', 'kleines', 'kleinen', 'leckere', 'leckeren', 'selbstgemachte', 'selbstgemachten', 'frische', 'frischen', 'frisches', 'und', 'mit', 'dazu', 'etwas', 'bisschen', 'ca', 'circa', 'etwa', 'so', 'noch', 'von', 'vom', 'der', 'die', 'das', 'den', 'dem', 'zum', 'zur', 'als', 'auf', 'aus', 'in', 'im', 'ich', 'hatte', 'habe', 'hab', 'gegessen', 'getrunken', 'heute', 'gestern', 'morgens', 'mittags', 'abends', 'fruehstueck', 'fruhstuck', 'mittagessen', 'abendessen', 'snack', 'zwischendurch', 'morgen', 'mittag', 'abend', 'am', 'zu', 'fuer', 'fur', 'nach', 'vor', 'training'])
 
 function detectMeal(t: string): MealType | undefined {
   if (/\b(fruehstueck|fruhstuck|morgens|heute morgen|am morgen)\b/.test(t)) return 'breakfast'
@@ -77,53 +88,44 @@ export function bestFood(phrase: string, mine: Food[]): Food | undefined {
   return best?.f
 }
 
-export function parsePart(raw: string, mine: Food[]): ParsedItem | string | null {
-  let t = normalize(raw).replace(/(\d),(\d)/g, '$1.$2').replace(/½/g, '0.5').replace(/¼/g, '0.25')
-  // "150g" → "150 g"
-  t = t.replace(/(\d)([a-z])/g, '$1 $2')
-  const words = t.split(/\s+/).filter(Boolean)
-  let count: number | undefined
-  let unit: number | null | 'kg' | 'l' | undefined
-  let unitWord = ''
-  const rest: string[] = []
-  for (const w of words) {
-    const n = Number(w)
-    if (count === undefined && Number.isFinite(n) && n > 0 && !rest.length) {
-      count = n
-      continue
-    }
-    if (count === undefined && !rest.length && NUMBER_WORDS[w] !== undefined) {
-      count = NUMBER_WORDS[w]
-      continue
-    }
-    if (unit === undefined && !rest.length) {
-      const u = UNITS.find(([re]) => re.test(w))
-      if (u) {
-        unit = u[1]
-        unitWord = w
-        continue
-      }
-    }
-    if (!STOP.has(w)) rest.push(w)
-  }
-  const phrase = rest.join(' ')
-  if (!phrase) return null
-  const food = bestFood(phrase, mine)
-  if (!food) return raw.trim()
+const FLAVOURS = new Set(['vanille', 'schoko', 'schokolade', 'erdbeer', 'erdbeere', 'himbeer', 'kirsch', 'pfirsich', 'mango', 'natur', 'light', 'zero', 'classic', 'original', 'protein', 'monster', 'red', 'bull', 'redbull', 'activia', 'ehrmann', 'mueller', 'muller', 'alpro', 'arla', 'lidl', 'aldi', 'rewe', 'edeka', 'bio']) 
 
+/** Best food that matches *every* word of the phrase (or undefined). */
+function strictFood(phrase: string, mine: Food[]): Food | undefined {
+  const own = new Set(mine.map((f) => f.id))
+  let best: { f: Food; s: number } | undefined
+  for (const f of [...mine, ...BUILTIN_FOODS.filter((b) => !own.has(b.id))]) {
+    const sc = foodScore(f, phrase, true)
+    if (sc <= 0) continue
+    // spoken words must name the food, not just hide inside a longer word ("Mate" ≠ "Tomate")
+    const hay = tokens(`${f.name} ${f.brand ?? ''} ${f.synonyms ?? ''}`)
+    if (!tokens(phrase).every((w) => w.length >= 6 || wordScore(w, hay) >= 2)) continue
+    const s = sc + Math.min(1, f.useCount * 0.2)
+    if (!best || s > best.s) best = { f, s }
+  }
+  return best?.f
+}
+
+export type Amount = { count?: number; unit?: number | null | 'kg' | 'l'; unitWord: string }
+
+function itemFor(raw: string, food: Food, a: Amount, rest: string[]): ParsedItem {
+  const { count, unit, unitWord } = a
   const portion = food.servingG ?? 100
   let grams: number
   let amount: string
   // "Spiegeleier", "Kartoffeln" without a number → 2 pieces
   const plural = count === undefined && unit === undefined && food.servingG !== undefined && food.servingG <= 100 && rest.some((w) => stem(w) !== w && /(er|en|n)$/.test(w))
   const n = count ?? (plural ? 2 : 1)
-  if (unit === 'kg') [grams, amount] = [n * 1000, `${n} kg`]
-  else if (unit === 'l') [grams, amount] = [n * 1000, `${n} l`]
+  if (unit === 'kg') [grams, amount] = [n * 1000, `${n.toLocaleString('de-DE')} kg`]
+  else if (unit === 'l') [grams, amount] = [n * 1000, `${n.toLocaleString('de-DE')} l`]
   else if (typeof unit === 'number') {
     const g = unitWord === 'el' && food.per100.fat > 90 ? 10 : unit // 1 EL Öl ≈ 10 g
     grams = n * g
     const label: Record<number, string> = { 15: 'EL', 5: 'TL', 250: 'Glas', 200: 'Tasse', 30: 'Handvoll' }
     amount = unit === 1 && /^(g|gr|gramm|ml|milliliter)$/.test(unitWord) ? `${grams} ${unitWord === 'ml' ? 'ml' : 'g'}` : `${n.toLocaleString('de-DE')} ${label[unit] ?? unitWord}`
+  } else if (/^(scheibe|scheiben|stueck|stuck)$/.test(unitWord) && /pizza/i.test(food.name)) {
+    grams = n * Math.round(portion / 6)
+    amount = `${n.toLocaleString('de-DE')} ${n === 1 ? 'Stück' : 'Stücke'} (≈ ${Math.round(portion / 6)} g)`
   } else {
     grams = n * portion
     const name = food.servingName ?? `Portion (${portion} g)`
@@ -133,6 +135,129 @@ export function parsePart(raw: string, mine: Food[]): ParsedItem | string | null
   return { text: raw.trim(), food, grams, nutrients: scale(food.per100, grams), amount }
 }
 
+/**
+ * One chunk of a description → one or more items. Dictation has no commas, so
+ * "Thunfisch Salat" or "Currywurst Pommes" are split into foods when no single food
+ * covers all words. Words nothing matches are returned as text, never dropped.
+ */
+function splitAmount(raw: string): { a: Amount; rest: string[] } {
+  let t = normalize(raw).replace(/(\d),(\d)/g, '$1.$2').replace(/½/g, '0.5').replace(/¼/g, '0.25')
+  // "150g" → "150 g"
+  t = t.replace(/(\d)([a-z])/g, '$1 $2')
+  const words = t.split(/\s+/).filter(Boolean)
+  const a: Amount = { unitWord: '' }
+  const rest: string[] = []
+  for (const w of words) {
+    const n = Number(w)
+    if (a.count === undefined && Number.isFinite(n) && n > 0 && !rest.length) {
+      a.count = n
+      continue
+    }
+    if (a.count === undefined && !rest.length && NUMBER_WORDS[w] !== undefined) {
+      a.count = NUMBER_WORDS[w]
+      continue
+    }
+    // "einen halben Liter", "ein viertel Kilo"
+    if (a.count !== undefined && a.unit === undefined && !rest.length && NUMBER_WORDS[w] !== undefined && NUMBER_WORDS[w] < 1) {
+      a.count *= NUMBER_WORDS[w]
+      continue
+    }
+    if (a.unit === undefined && !rest.length) {
+      const u = UNITS.find(([re]) => re.test(w))
+      if (u) {
+        a.unit = u[1]
+        a.unitWord = w
+        continue
+      }
+    }
+    if (!STOP.has(w)) rest.push(w)
+  }
+  return { a, rest }
+}
+
+/** Amount of an open part applied to the food the user picked for it. */
+export function resolveOpen(part: OpenPart, food: Food): ParsedItem {
+  return itemFor(part.text, food, part.amount, part.words.length ? part.words : [part.text])
+}
+
+/** Amount of an open part without a food: an explicit weight in g, if one was said. */
+export function openGrams(part: OpenPart): number | undefined {
+  const { count, unit, unitWord } = part.amount
+  if (unit === 'kg') return (count ?? 1) * 1000
+  if (unit === 'l') return (count ?? 1) * 1000
+  if (unit === 1 && /^(g|gr|gramm|ml|milliliter)$/.test(unitWord)) return count
+  if (typeof unit === 'number' && unit > 1) return (count ?? 1) * unit
+  return undefined
+}
+
+export function parseChunk(raw: string, mine: Food[]): (ParsedItem | string)[] {
+  return parseChunkFull(raw, mine).map((x) => ('words' in x ? x.text : x))
+}
+
+function parseChunkFull(raw: string, mine: Food[]): (ParsedItem | OpenPart)[] {
+  const mid = /^(.*?\p{L}.*?)\s+(\d+(?:[.,]\d+)?\s*(?:g|gr|gramm|ml|kg|l|liter|milliliter)?\s+\p{L}.*)$/iu.exec(raw.trim())
+  if (mid) return [...parseChunkFull(mid[1], mine), ...parseChunkFull(mid[2], mine)]
+  const { a, rest } = splitAmount(raw)
+  if (!rest.length) return []
+  const whole = strictFood(rest.join(' '), mine)
+  if (whole) return [itemFor(raw, whole, a, rest)]
+  // "Skyr Vanille", "Schoko Croissant", "Monster Energy": drop flavour/brand words and try again
+  const plain = rest.filter((w) => !FLAVOURS.has(w))
+  if (plain.length && plain.length < rest.length) {
+    const f = strictFood(plain.join(' '), mine)
+    if (f) return [itemFor(raw, f, a, plain)]
+  }
+
+  // split into the longest runs of words that each name a food
+  const out: (ParsedItem | OpenPart)[] = []
+  let i = 0
+  let first = true
+  while (i < rest.length) {
+    let found: { food: Food; end: number } | undefined
+    for (let end = rest.length; end > i; end--) {
+      const f = strictFood(rest.slice(i, end).join(' '), mine)
+      if (f) {
+        found = { food: f, end }
+        break
+      }
+    }
+    if (found) {
+      const seg = rest.slice(i, found.end)
+      out.push(itemFor(seg.join(' '), found.food, first ? a : { unitWord: '' }, seg))
+      i = found.end
+    } else {
+      // last resort: fuzzy match of the single word, otherwise keep it as "unknown"
+      const f = rest[i].length >= 5 ? bestFood(rest[i], mine) : undefined
+      out.push(f ? itemFor(rest[i], f, first ? a : { unitWord: '' }, [rest[i]]) : { text: rest[i], amount: first ? a : { unitWord: '' }, words: [rest[i]] })
+      i++
+    }
+    first = false
+  }
+  // merge neighbouring unknown words back into one phrase ("Omas Spezialauflauf")
+  const merged: (ParsedItem | OpenPart)[] = []
+  for (const x of out) {
+    const last = merged[merged.length - 1]
+    if ('words' in x && last && 'words' in last) merged[merged.length - 1] = { text: `${last.text} ${x.text}`, amount: last.amount, words: [...last.words, ...x.words] }
+    else merged.push(x)
+  }
+  // one unknown word next to a food is mostly a brand or a variety ("Rapunzel Nussmus", "Omas Lasagne"):
+  // keep it as one open part that starts out as that food, so the user can still pick the exact product
+  if (merged.length === 2) {
+    const [x, y] = merged
+    const open = 'words' in x ? x : 'words' in y ? y : undefined
+    const item = open === x ? y : x
+    if (open && open.words.length === 1 && !('words' in item)) {
+      return [{ text: rest.join(' '), amount: a, words: rest, fallback: item.food }]
+    }
+  }
+  return merged
+}
+
+/** Kept for callers that expect a single result. */
+export function parsePart(raw: string, mine: Food[]): ParsedItem | string | null {
+  const r = parseChunk(raw, mine)
+  return r.length ? r[0] : null
+}
 
 // ───────────── spoken input ("zwei Eier 150 Gramm Hähnchen eine Banane") ─────────────
 
@@ -199,7 +324,7 @@ export function normalizeSpoken(text: string): string {
     const prev = toks[i - 1]
     const next = toks[i + 1] ?? ''
     const isQty = QTY_START.test(t.replace(/[.,]$/, '')) && !/^(%|prozent)$/i.test(next)
-    const prevIsWord = prev != null && /\p{L}$/u.test(prev) && !QTY_START.test(prev) && !/^(und|mit|dazu|plus|sowie|ca|circa|etwa|so|noch|hatte|habe|hab|ich|zum|zur|zu|am|gestern|heute|morgens|mittags|abends|einen?|einer|einem)$/i.test(prev)
+    const prevIsWord = prev != null && /\p{L}$/u.test(prev) && !QTY_START.test(prev) && !/^(und|mit|dazu|plus|sowie|ca|circa|etwa|so|noch|hatte|habe|hab|ich|zum|zur|zu|am|aus|von|vom|gestern|heute|morgens|mittags|abends|einen?|einer|einem)$/i.test(prev)
     if (isQty && prevIsWord && !/[,;]$/.test(prev)) out[out.length - 1] = prev + ','
     out.push(t)
   }
@@ -213,26 +338,46 @@ export function parseMealText(input: string, mine: Food[]): ParsedMeal {
   const dayOffset = /\bgestern\b/.test(t) ? -1 : 0
   // "1,5 Brötchen" keeps its decimal comma; "mit" only splits when the whole phrase isn't a food ("Kaffee mit Milch")
   const parts = text
-    .split(/(?<!\d),|,(?!\d)|;|\n|\+|\bund\b|\bsowie\b|\bplus\b|\bdazu\b/i)
+    .split(/(?<!\d),|,(?!\d)|;|\n|\+|\bund\b|\bsowie\b|\bplus\b|\bdazu\b|\bim\b|\bdanach\b|\baußerdem\b|\bausserdem\b|\bzusätzlich\b|\bdann\b/i)
     .flatMap((chunk) => {
       if (!/\bmit\b/i.test(chunk)) return [chunk]
-      const words = chunk.replace(/[\d.,]+\s*(g|ml|kg|l)?\b/gi, ' ')
+      if (/\bmit\s+\d/i.test(chunk)) return chunk.split(/\bmit\b/i)
+      const words = normalize(chunk.replace(/[\d.,]+\s*(g|ml|kg|l)?\b/gi, ' '))
+        .split(/\s+/)
+        .filter((w) => w === 'mit' || (!STOP.has(w) && NUMBER_WORDS[w] === undefined && !UNITS.some(([re]) => re.test(w))))
+        .join(' ')
       const whole = BUILTIN_FOODS.concat(mine).some((f) => foodScore(f, words, true) > 0 && /\bmit\b/i.test(f.name))
       return whole ? [chunk] : chunk.split(/\bmit\b/i)
     })
     .map((p) => p.trim())
     .filter(Boolean)
   const items: ParsedItem[] = []
-  const unknown: string[] = []
+  const open: OpenPart[] = []
   for (const p of parts) {
-    const r = parsePart(p, mine)
-    if (r === null) continue
-    if (typeof r === 'string') {
-      // ignore leftovers that are only meal/time words
-      if (normalize(r).split(/\s+/).every((w) => STOP.has(w))) continue
-      unknown.push(r)
-    } else items.push(r)
+    // "Rührei aus drei Eiern" → one Rührei with the weight of three eggs
+    const aus = /^(.*\S)\s+aus\s+(.+)$/i.exec(p)
+    if (aus) {
+      const [left] = parseChunk(aus[1], mine)
+      const [right] = parseChunk(aus[2], mine)
+      if (left && typeof left !== 'string' && right && typeof right !== 'string') {
+        items.push({ ...left, grams: right.grams, nutrients: scale(left.food.per100, right.grams), amount: `aus ${right.amount}` })
+        continue
+      }
+    }
+    const amt = splitAmount(p)
+    const prev = items[items.length - 1]
+    if (!amt.rest.length && amt.a.count !== undefined && prev && !prev.amount.startsWith('aus')) {
+      items[items.length - 1] = itemFor(prev.text, prev.food, amt.a, prev.text.split(/\s+/))
+      continue
+    }
+    for (const r of parseChunkFull(p, mine)) {
+      if ('words' in r) {
+        // ignore leftovers that are only meal/time words
+        if (r.words.every((w) => STOP.has(w))) continue
+        open.push(r)
+      } else items.push(r)
+    }
   }
-  return { items, unknown, meal, dayOffset }
+  return { items, unknown: open.map((o) => o.text), open, meal, dayOffset }
 }
 

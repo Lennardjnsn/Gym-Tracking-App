@@ -135,6 +135,7 @@ const DB: Record<string, Row[]> = {
     ['Vollkornbrötchen', 245, 9, 43, 3, 60, '1 Brötchen', 'Körnerbrötchen Semmel'],
     ['Laugenbrezel', 270, 8, 52, 2.5, 80, '1 Brezel', 'Brezel Breze Brezn'],
     ['Croissant', 410, 8, 45, 21, 60, '1 Croissant', 'Hörnchen'],
+    ['Laugencroissant', 390, 9, 42, 20, 75, '1 Laugencroissant', 'Laugenhörnchen Laugenstange Laugenbrötchen'],
     ['Baguette', 255, 8.5, 51, 1.5, 50, '1 Stück', 'Brot'],
     ['Knäckebrot', 345, 10, 60, 2, 10, '1 Scheibe'],
     ['Wrap (Weizen)', 300, 8, 50, 7, 60, '1 Wrap', 'Tortilla Fladen'],
@@ -147,7 +148,7 @@ const DB: Record<string, Row[]> = {
   getreide: [
     ['Haferflocken', 370, 13.5, 59, 7, 60, '1 Portion', 'Hafer Oats'],
     ['Porridge (mit Milch)', 105, 4.5, 15, 3, 250, '1 Schale', 'Haferbrei Haferflocken'],
-    ['Müsli (ohne Zucker)', 360, 10, 60, 7, 60, undefined, '*Müsli Müsli Muesli'],
+    ['Müsli (ohne Zucker)', 360, 10, 60, 7, 60, undefined, '*Müsli Müsli Muesli Bircher Birchermüsli Overnight Oats'],
     ['Knuspermüsli', 450, 8, 63, 17, 50, undefined, 'Granola Crunchy Müsli'],
     ['Cornflakes', 375, 7.5, 84, 1, 40, undefined, 'Flakes'],
     ['Reis (gekocht)', 130, 2.7, 28, 0.3, 200, undefined, '*Reis Basmati Jasmin Reis'],
@@ -163,7 +164,7 @@ const DB: Record<string, Row[]> = {
     ['Quinoa (gekocht)', 120, 4.4, 21, 1.9, 185],
   ],
   kartoffel: [
-    ['Kartoffeln (gekocht)', 75, 2, 16, 0.1, 90, '1 Kartoffel', '*Kartoffel *Kartoffeln Kartoffel Salzkartoffeln Pellkartoffeln Erdäpfel'],
+    ['Kartoffeln (gekocht)', 75, 2, 16, 0.1, 90, '1 Kartoffel', '*Kartoffel *Kartoffeln Kartoffel Salzkartoffeln Pellkartoffeln Erdäpfel Ofenkartoffel Folienkartoffel Backkartoffel Salzkartoffel Pellkartoffel'],
     ['Süßkartoffel (gekocht)', 85, 1.6, 19, 0.1, 200, '1 Süßkartoffel', 'Süßkartoffeln'],
     ['Bratkartoffeln', 150, 2.5, 19, 7, 200, undefined, 'Kartoffeln gebraten'],
     ['Kartoffelpüree', 90, 2, 13, 3.5, 200, undefined, 'Püree Kartoffelbrei Stampf'],
@@ -253,7 +254,7 @@ const DB: Record<string, Row[]> = {
     ['Cashewkerne', 580, 18, 30, 44, 25, '1 Handvoll', 'Cashews Nüsse'],
     ['Erdnüsse (geröstet)', 610, 26, 11, 50, 25, '1 Handvoll', 'Erdnuss Nüsse'],
     ['Haselnüsse', 650, 15, 10, 61, 25, '1 Handvoll', 'Haselnuss Nüsse'],
-    ['Nussmischung', 610, 18, 12, 53, 30, '1 Handvoll', 'Nüsse gemischt'],
+    ['Nussmischung', 610, 18, 12, 53, 30, '1 Handvoll', '*Nüsse gemischt'],
     ['Studentenfutter', 480, 13, 38, 30, 30, '1 Handvoll', 'Nüsse Rosinen Trail Mix'],
     ['Chiasamen', 490, 17, 8, 31, 15, '1 EL', 'Chia'],
     ['Leinsamen', 530, 18, 2, 42, 10, '1 EL'],
@@ -268,7 +269,7 @@ const DB: Record<string, Row[]> = {
     ['Tomatensauce', 50, 1.5, 7, 1.5, 125, undefined, 'Tomatensoße Pastasauce Passata Sugo'],
     ['Sojasauce', 60, 8, 5, 0.5, 10, '1 EL', 'Sojasoße'],
     ['Barbecuesauce', 170, 1, 40, 0.5, 15, '1 EL', 'BBQ Sauce Grillsauce'],
-    ['Tzatziki', 90, 4, 4, 6.5, 50, '2 EL', 'Zaziki Joghurtsauce'],
+    ['Tzatziki', 90, 4, 4, 6.5, 50, '2 EL', 'Zaziki Joghurtsauce Joghurtsoße Joghurtdip Knoblauchsoße Knoblauchsauce Kräutersoße'],
     ['Salatdressing (Essig & Öl)', 330, 0.3, 6, 33, 15, '1 EL', 'Dressing Vinaigrette'],
     ['Bratensoße', 45, 1.5, 6, 1.8, 50, undefined, 'Soße Sauce Bratensauce'],
     ['Honig', 305, 0.4, 76, 0, 10, '1 TL'],
@@ -278,6 +279,15 @@ const DB: Record<string, Row[]> = {
     ['Ahornsirup', 260, 0, 67, 0, 20, '1 EL', 'Sirup'],
   ],
   suess: [
+    ['Schokoriegel', 480, 6, 60, 23, 50, '1 Riegel', 'Snickers Mars Twix Bounty Kitkat KitKat Milkyway Duplo Hanuta Kinderriegel Balisto Lion Toffifee'],
+    ['Tiramisu', 280, 5, 28, 16, 120, '1 Portion', 'Tiramisù'],
+    ['Apfelstrudel', 230, 3, 32, 10, 150, '1 Stück', 'Strudel'],
+    ['Vanillesoße', 110, 3, 15, 4, 80, '1 Portion', 'Vanillesauce'],
+    ['Bananenbrot', 300, 5, 45, 11, 80, '1 Scheibe', 'Bananabread Bananenkuchen'],
+    ['Brownie', 410, 5, 50, 21, 60, '1 Brownie', 'Brownies'],
+    ['Cookie', 480, 6, 62, 23, 30, '1 Cookie', 'Cookies Plätzchen'],
+    ['Waffel', 350, 6, 45, 16, 60, '1 Waffel', 'Waffeln'],
+    ['Croissant mit Schokolade', 420, 7, 46, 23, 70, '1 Croissant', 'Schokocroissant Schokoladencroissant Pain au chocolat'],
     ['Zartbitterschokolade (70 %)', 580, 8, 33, 43, 20, '2 Stück', 'Schokolade dunkel Kochschokolade Bitterschokolade Kuvertüre'],
     ['Milchschokolade', 535, 7, 57, 30, 25, '4 Stück', '*Schokolade Schokolade Schoki'],
     ['Gummibärchen', 340, 7, 77, 0.2, 25, '1 Handvoll', 'Gummibären Fruchtgummi Haribo'],
@@ -293,6 +303,12 @@ const DB: Record<string, Row[]> = {
     ['Müsliriegel', 410, 6, 65, 14, 25, '1 Riegel', 'Riegel Getreideriegel'],
   ],
   getraenke: [
+    ['Radler', 45, 0.3, 9, 0, 500, '1 Flasche (0,5 l)', 'Alster Radler Russ'],
+    ['Weißbier', 45, 0.5, 3.5, 0, 500, '1 Glas (0,5 l)', 'Weizen Weizenbier Hefeweizen Weissbier'],
+    ['Sekt / Prosecco', 80, 0.2, 3, 0, 100, '1 Glas', 'Sekt Prosecco Champagner Aperol Spritz Hugo'],
+    ['Espresso', 2, 0.1, 0, 0, 30, '1 Espresso', 'Espressi Ristretto'],
+    ['Club-Mate', 20, 0, 5, 0, 500, '1 Flasche (0,5 l)', 'Mate Clubmate Matetee Mate-Tee'],
+    ['Kombucha', 15, 0, 3.5, 0, 330, '1 Flasche (330 ml)', ''],
     ['Orangensaft', 45, 0.7, 9, 0.2, 250, '1 Glas', '*Saft O-Saft Saft'],
     ['Apfelsaft', 45, 0.1, 10, 0.1, 250, '1 Glas', 'Saft'],
     ['Apfelschorle', 24, 0, 5.5, 0, 330, '1 Glas', 'Schorle'],
@@ -315,6 +331,7 @@ const DB: Record<string, Row[]> = {
     ['Mandeldrink', 15, 0.5, 0.3, 1.2, 250, '1 Glas', 'Mandelmilch'],
     ['Smoothie', 55, 0.6, 12, 0.2, 250, '1 Flasche'],
     ['Tee (ungesüßt)', 1, 0, 0, 0, 250, '1 Tasse', '*Tee Tee'],
+    ['Wasser', 0, 0, 0, 0, 500, '1 Flasche (0,5 l)', '*Wasser Mineralwasser Sprudel Leitungswasser Sprudelwasser'],
   ],
   sport: [
     ['Whey Protein (Pulver)', 380, 78, 6, 5, 30, '1 Messlöffel', '*Whey *Proteinpulver Proteinpulver Eiweißpulver Whey Protein'],
@@ -326,6 +343,25 @@ const DB: Record<string, Row[]> = {
     ['Protein-Chips', 400, 40, 35, 10, 30, '1 Tüte', 'Protein Chips'],
   ],
   gerichte: [
+    ['Hotdog', 245, 10, 25, 12, 120, '1 Hotdog', 'Hot Dog Hotdogs'],
+    ['Burrito', 200, 8, 25, 7, 300, '1 Burrito', 'Burritos'],
+    ['Tacos', 220, 9, 20, 11, 90, '1 Taco', 'Taco'],
+    ['Nachos mit Käse', 330, 8, 35, 18, 150, '1 Portion', 'Nachos Tortillachips'],
+    ['Pad Thai', 160, 7, 22, 5, 400, '1 Portion', 'Padthai Pad-Thai'],
+    ['Ramen / Nudelsuppe', 90, 5, 11, 3, 500, '1 Schale', 'Ramen Nudelsuppe Pho Udon Misosuppe'],
+    ['Frühlingsrolle', 220, 5, 25, 11, 60, '1 Rolle', 'Frühlingsrollen Springroll'],
+    ['Club Sandwich', 240, 12, 22, 11, 250, '1 Sandwich', 'Clubsandwich Sandwich'],
+    ['Tortellini (gefüllt, gekocht)', 170, 7, 25, 4.5, 250, '1 Portion', 'Tortelloni Ravioli Maultaschen'],
+    ['Sahnesoße', 150, 2, 5, 13, 80, '1 Portion', 'Sahnesauce Rahmsoße Rahmsauce Käsesoße Käsesauce Hollandaise Sauce Hollandaise'],
+    ['Ofengemüse', 70, 1.8, 8, 3.5, 250, '1 Portion', 'Grillgemüse Röstgemüse Gemüsepfanne Ofengemuse'],
+    ['Shakshuka', 110, 6.5, 6, 7, 300, '1 Portion', 'Shakshouka'],
+    ['Kimchi', 20, 1.5, 3, 0.5, 50, '1 Portion', 'Kimchee'],
+    ['Cevapcici', 250, 16, 2, 20, 150, '5 Stück', 'Ćevapčići Cevapcici Köfte Kofta'],
+    ['Djuvec-Reis', 150, 3, 28, 3, 200, '1 Portion', 'Djuvec Djuvecreis Tomatenreis'],
+    ['Fish and Chips', 230, 10, 22, 12, 350, '1 Portion', 'Backfisch Fish&Chips'],
+    ['Auflauf (Nudeln/Kartoffeln)', 160, 7, 17, 7, 350, '1 Portion', 'Nudelauflauf Kartoffelauflauf Gratin Kartoffelgratin Auflauf'],
+    ['Schnitzel mit Pommes', 260, 13, 22, 13, 450, '1 Portion', 'Schnitzelteller'],
+    ['Tomatensuppe', 45, 1, 7, 1.5, 300, '1 Teller', 'Kürbissuppe Kartoffelsuppe Cremesuppe'],
     ['Pizza Margherita', 250, 10, 30, 9, 350, '1 Pizza', '*Pizza Pizza'],
     ['Pizza Salami', 270, 11, 29, 12, 350, '1 Pizza', 'Pizza'],
     ['Döner Kebab', 215, 12, 20, 9, 400, '1 Döner', 'Döner Kebap'],
@@ -348,6 +384,9 @@ const DB: Record<string, Row[]> = {
     ['Caesar Salad mit Hähnchen', 130, 9, 6, 8, 300, '1 Portion', 'Salat Caesar'],
     ['Nudelsalat', 180, 4, 18, 10, 200, undefined, 'Salat Nudeln'],
     ['Gemüsesuppe', 35, 1.5, 5, 1, 300, '1 Teller', 'Suppe'],
+    ['Linsensuppe', 85, 5, 11, 2, 350, '1 Teller', 'Linseneintopf Erbsensuppe Erbseneintopf Bohnensuppe Bohneneintopf Eintopf Dal'],
+    ['Thunfischsalat', 160, 14, 4, 10, 200, '1 Portion', 'Thunfisch-Salat'],
+    ['Eis am Stiel (Schoko)', 300, 4, 28, 19, 80, '1 Eis', 'Magnum Stieleis Eis am Stiel Cornetto Nogger'],
     ['Linseneintopf', 90, 5, 12, 2, 400, '1 Teller', 'Eintopf Linsen'],
     ['Kaiserschmarrn', 230, 7, 30, 9, 250, '1 Portion'],
   ],
@@ -417,7 +456,7 @@ export const normalize = (s: string) =>
     .replace(/[̀-ͯ]/g, '')
     .trim()
 
-const tokens = (s: string) => normalize(s).split(/[^a-z0-9]+/).filter(Boolean)
+export const tokens = (s: string) => normalize(s).split(/[^a-z0-9]+/).filter(Boolean)
 
 /** Simple German stemming for plurals and adjective endings ("Eier" → "ei", "gebratene" → "gebraten"). */
 export function stem(w: string): string {
@@ -426,7 +465,7 @@ export function stem(w: string): string {
   return w
 }
 
-function wordScore(q: string, hay: string[]): number {
+export function wordScore(q: string, hay: string[]): number {
   const s = stem(q)
   let best = 0
   for (const h of hay) {

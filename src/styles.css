@@ -2085,3 +2085,30 @@ button.card:active, .nudge:active, .add-actions button:active, .voice-btn:active
 .voice-hero__text small { display: block; font-size: 14px; opacity: 0.8; margin-top: 2px; line-height: 1.35; }
 .add-actions .add-actions__voice { background: var(--accent); color: var(--accent-ink); }
 .add-actions .add-actions__voice svg { color: var(--accent-ink); }
+
+/* describe: parts nothing local matched – resolved inline, never dropped */
+.open-row { border-top: 0.5px solid var(--separator, rgba(128,128,128,0.25)); }
+.list > .open-row:first-child { border-top: 0; }
+.open-row .row { border: 0; }
+.open-row--todo { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.open-row--nudge { animation: open-nudge 0.5s ease 2; box-shadow: inset 3px 0 0 var(--accent); }
+@keyframes open-nudge { 0%,100% { transform: none; } 30% { transform: translateX(-4px); } 60% { transform: translateX(4px); } }
+.open-row--skip { display: flex; align-items: center; gap: 8px; padding-right: 12px; opacity: 0.6; }
+.open-row--skip .row__title { text-decoration: line-through; }
+.open-row__tag { color: var(--accent); font-weight: 600; }
+.open-row__actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 0 16px 12px; }
+.open-row__btn {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 12px;
+  border-radius: 999px; border: 0; background: var(--surface-2); color: var(--accent);
+  font: inherit; font-size: 13px; font-weight: 600;
+}
+.open-row__btn:disabled { opacity: 0.45; }
+.open-row__btn--quiet { color: var(--text-2); }
+.open-row__kcal { display: inline-flex; gap: 6px; align-items: center; }
+.open-row__kcal input { width: 64px; min-height: 32px; border-radius: 10px; border: 0; background: var(--surface-2); color: inherit; font: inherit; font-size: 14px; padding: 0 8px; text-align: right; }
+.open-row__search { padding: 0 16px 12px; display: grid; gap: 4px; }
+.open-row__search input { min-height: 38px; border-radius: 10px; border: 0; background: var(--surface-2); color: inherit; font: inherit; font-size: 16px; padding: 0 12px; margin-bottom: 4px; }
+.open-row__result { display: flex; justify-content: space-between; gap: 8px; text-align: left; padding: 9px 4px; border: 0; background: none; color: inherit; font: inherit; font-size: 15px; border-bottom: 0.5px solid var(--surface-3); }
+.open-row__result small { color: var(--text-2); white-space: nowrap; }
+.btn--waiting { opacity: 0.75; }
+.btn__note { font-weight: 500; opacity: 0.85; }

@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { CoachBox, useCoach } from '../components/Coach'
 import {
-  Mic,
+  Mic, Undo2, X,
   Barcode, Camera, ChefHat, ChevronLeft, ChevronRight, Copy, Flame, Lightbulb, Loader2, Plus, Search, Settings2, Sparkles, Zap,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -21,7 +21,7 @@ import { updateSettings, useSettings } from '../db/settings'
 import type { ActivityLevel, Food, FoodLogEntry, Goal, MealType, Nutrients, Sex, TrainingProfile } from '../db/types'
 import { useActiveWorkout } from '../db/workouts'
 import { BUILTIN_FOODS, FOOD_CATEGORIES, searchFoods } from '../lib/foods'
-import { parseMealText, type ParsedMeal } from '../lib/describe'
+import { openGrams, parseMealText, resolveOpen, type OpenPart, type ParsedItem, type ParsedMeal } from '../lib/describe'
 import { useSpeech } from '../lib/speech'
 import { formatNumber } from '../lib/format'
 import { adviseMeal, usualTrainingHour } from '../lib/mealAdvice'
@@ -728,6 +728,164 @@ function foodSub(f: Food) {
 
 // ───────────────────────── Describe (local, instant) ─────────────────────────
 
+type Resolution = { kind: 'food'; item: ParsedItem; suggested: boolean } | { kind: 'skip' }
+
+const cap = (t: string) => t.replace(/(^|\s)(\p{L})/gu, (_, s: string, c: string) => s + c.toUpperCase())
+
+/** Best product for a spoken phrase: Open Food Facts first, the built-in list when offline. */
+async function findForPhrase(q: string, mine: Food[], signal: AbortSignal): Promise<Food | undefined> {
+  const words = q.toLowerCase().split(/\s+/)
+  try {
+    const res = await searchProducts(q, signal)
+    const hit = res.find((f) => words.every((w) => `${f.name} ${f.brand ?? ''}`.toLowerCase().includes(w.slice(0, Math.max(4, w.length - 2)))))
+    if (hit ?? res[0]) return hit ?? res[0]
+  } catch (e) {
+    if (signal.aborted) throw e
+  }
+  return searchFoods(q, mine, 1)[0]
+}
+
+/**
+ * A part of the description nothing local matched. Never dropped: Plates looks it up,
+ * and the user can accept, pick something else, type a calorie guess or leave it out.
+ */
+function OpenRow({ part, mine, paused, res, onRes, nudge }: {
+  part: OpenPart
+  mine: Food[]
+  paused: boolean
+  res?: Resolution
+  onRes: (r: Resolution | undefined) => void
+  nudge: boolean
+}) {
+  const [state, setState] = useState<'idle' | 'searching' | 'none'>('idle')
+  const [edit, setEdit] = useState(false)
+  const [q, setQ] = useState(part.words.join(' '))
+  const [results, setResults] = useState<Food[]>([])
+  const [kcal, setKcal] = useState('')
+  const said = cap(part.text)
+  const query = part.words.join(' ')
+
+  // look the phrase up once the user stopped talking
+  useEffect(() => {
+    if (paused || res) return
+    if (part.fallback) {
+      onRes({ kind: 'food', item: resolveOpen(part, part.fallback), suggested: true })
+      return
+    }
+    const ctl = new AbortController()
+    const t = window.setTimeout(async () => {
+      setState('searching')
+      try {
+        const f = await findForPhrase(query, mine, ctl.signal)
+        if (ctl.signal.aborted) return
+        if (f) onRes({ kind: 'food', item: resolveOpen(part, f), suggested: true })
+        else setState('none')
+      } catch {
+        if (!ctl.signal.aborted) setState('none')
+      }
+    }, 500)
+    return () => {
+      ctl.abort()
+      window.clearTimeout(t)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, paused, !!res])
+
+  // own search when "Ändern" is open
+  useEffect(() => {
+    if (!edit) return
+    const local = searchFoods(q, mine, 4)
+    setResults(local)
+    if (q.trim().length < 3) return
+    const ctl = new AbortController()
+    const t = window.setTimeout(() => {
+      searchProducts(q, ctl.signal)
+        .then((r) => !ctl.signal.aborted && setResults([...local, ...r.slice(0, 5)]))
+        .catch(() => {})
+    }, 450)
+    return () => {
+      ctl.abort()
+      window.clearTimeout(t)
+    }
+  }, [edit, q, mine])
+
+  const pick = (f: Food) => {
+    onRes({ kind: 'food', item: resolveOpen(part, f), suggested: false })
+    setEdit(false)
+  }
+  const useKcal = () => {
+    const k = Number(kcal.replace(',', '.'))
+    if (!(k > 0)) return
+    const grams = openGrams(part) ?? 100
+    const f: Food = {
+      id: `custom:${crypto.randomUUID()}`,
+      name: said,
+      per100: { kcal: Math.round((k / grams) * 1000) / 10, protein: 0, carbs: 0, fat: 0 },
+      servingG: grams,
+      source: 'custom',
+      useCount: 0,
+    }
+    onRes({ kind: 'food', item: { text: part.text, food: f, grams, nutrients: { kcal: k, protein: 0, carbs: 0, fat: 0 }, amount: 'geschätzt' }, suggested: false })
+    setKcal('')
+  }
+
+  if (res?.kind === 'skip')
+    return (
+      <div className="row open-row open-row--skip">
+        <div className="row__main">
+          <div className="row__title">„{said}“</div>
+          <div className="row__sub">wird nicht gespeichert</div>
+        </div>
+        <button className="open-row__btn" onClick={() => onRes(undefined)}><Undo2 size={15} /> Doch</button>
+      </div>
+    )
+
+  const item = res?.kind === 'food' ? res.item : undefined
+  return (
+    <div className={`open-row${!item ? ' open-row--todo' : ''}${nudge && !item ? ' open-row--nudge' : ''}`}>
+      <div className="row">
+        <div className="row__main">
+          {item ? (
+            <>
+              <div className="row__title">{item.food.name}{item.food.brand ? ` · ${item.food.brand}` : ''}</div>
+              <div className="row__sub">
+                {res?.kind === 'food' && res.suggested ? <span className="open-row__tag">Vorschlag für „{said}“</span> : <>für „{said}“</>} · {item.amount === 'geschätzt' ? 'geschätzt' : `${formatNumber(item.grams)} g`}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="row__title">„{said}“</div>
+              <div className="row__sub">{state === 'none' ? 'Nicht gefunden – such selbst oder schätz die Kalorien' : <><Loader2 size={12} className="spin" /> Suche passendes Produkt …</>}</div>
+            </>
+          )}
+        </div>
+        {item && <span className="row__value">{formatNumber(Math.round(item.nutrients.kcal))} kcal</span>}
+      </div>
+      <div className="open-row__actions">
+        <button className="open-row__btn" onClick={() => setEdit((e) => !e)}><Search size={14} /> {item ? 'Ändern' : 'Suchen'}</button>
+        {!item && (
+          <span className="open-row__kcal">
+            <input inputMode="numeric" placeholder="kcal" aria-label={`Kalorien für ${said}`} value={kcal} onChange={(e) => setKcal(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && useKcal()} />
+            <button className="open-row__btn" disabled={!(Number(kcal.replace(',', '.')) > 0)} onClick={useKcal}>OK</button>
+          </span>
+        )}
+        <button className="open-row__btn open-row__btn--quiet" onClick={() => onRes({ kind: 'skip' })} aria-label={`${said} weglassen`}><X size={14} /> Weglassen</button>
+      </div>
+      {edit && (
+        <div className="open-row__search">
+          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Lebensmittel suchen" />
+          {results.map((f) => (
+            <button key={f.id} className="open-row__result" onClick={() => pick(f)}>
+              <span>{f.name}{f.brand ? <small> · {f.brand}</small> : null}</span>
+              <small>{formatNumber(f.per100.kcal)} kcal/100 g</small>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function DescribeSheet({
   open, text, onText, meal: initialMeal, mine, analyzing, speech, onClose, onSave, onAi,
 }: {
@@ -751,9 +909,31 @@ function DescribeSheet({
   useEffect(() => {
     if (!mealTouched) setMeal(parsed.meal ?? initialMeal)
   }, [parsed.meal, initialMeal, mealTouched])
-  const total = sumNutrients(parsed.items.map((i) => i.nutrients))
+  const [res, setRes] = useState<Record<string, Resolution>>({})
+  const [nudge, setNudge] = useState(false)
+  useEffect(() => {
+    if (!open) {
+      setRes({})
+      setNudge(false)
+    }
+  }, [open])
+  const openKey = (o: OpenPart, i: number) => `${i}:${o.text}`
+  const extra = parsed.open.flatMap((o, i) => {
+    const r = res[openKey(o, i)]
+    return r?.kind === 'food' ? [r.item] : []
+  })
+  const pending = parsed.open.filter((o, i) => !res[openKey(o, i)]).length
+  const all = [...parsed.items, ...extra]
+  const total = sumNutrients(all.map((i) => i.nutrients))
   const hasKey = !!localStorage.getItem('setlist-ai-key')
   const area = useRef<HTMLTextAreaElement>(null)
+  const save = () => {
+    if (pending) {
+      setNudge(true)
+      return
+    }
+    onSave({ ...parsed, items: all }, meal)
+  }
 
   return (
     <Sheet open={open} onClose={onClose} title="Sag, was du gegessen hast">
@@ -790,7 +970,7 @@ function DescribeSheet({
           </div>
         </div>
 
-        {parsed.items.length > 0 && (
+        {(parsed.items.length > 0 || parsed.open.length > 0) && (
           <>
             <div className="list">
               {parsed.items.map((it, i) => (
@@ -805,6 +985,22 @@ function DescribeSheet({
                   <span className="row__value">{formatNumber(it.nutrients.kcal)} kcal</span>
                 </div>
               ))}
+              {parsed.open.map((o, i) => (
+                <OpenRow
+                  key={openKey(o, i)}
+                  part={o}
+                  mine={mine}
+                  paused={speech.listening}
+                  res={res[openKey(o, i)]}
+                  nudge={nudge}
+                  onRes={(r) => setRes((m) => {
+                    const n = { ...m }
+                    if (r) n[openKey(o, i)] = r
+                    else delete n[openKey(o, i)]
+                    return n
+                  })}
+                />
+              ))}
             </div>
             <div className="macro-tiles">
               <div><b>{formatNumber(Math.round(total.kcal))}</b><span>kcal</span></div>
@@ -814,10 +1010,9 @@ function DescribeSheet({
             </div>
           </>
         )}
-        {parsed.unknown.length > 0 && (
-          <p className="hint" style={{ fontSize: 13, margin: '0 4px' }}>
-            Nicht erkannt: <b>{parsed.unknown.join(', ')}</b>
-            {hasKey ? ' – die KI kann das schätzen.' : ' – such es einzeln oder schreib es anders, z. B. „200 g Reis“.'}
+        {pending > 0 && nudge && (
+          <p className="error-text" style={{ margin: '0 4px' }}>
+            {pending === 1 ? 'Ein Teil ist' : `${pending} Teile sind`} noch offen – wähle ein Produkt, trag Kalorien ein oder lass {pending === 1 ? 'ihn' : 'sie'} weg.
           </p>
         )}
         {!text.trim() && (
@@ -827,17 +1022,18 @@ function DescribeSheet({
           </p>
         )}
 
-        {parsed.items.length > 0 && (
+        {(parsed.items.length > 0 || parsed.open.length > 0) && (
           <>
             <Segmented value={meal} onChange={(m) => { setMeal(m); setMealTouched(true) }} options={MEALS.map((m) => ({ value: m.id, label: m.label.replace('essen', '').replace('Frühstück', 'Früh') }))} />
-            <button className="btn btn--primary btn--block" onClick={() => onSave(parsed, meal)}>
-              <Plus size={20} /> {parsed.items.length} {parsed.items.length === 1 ? 'Eintrag' : 'Einträge'} speichern{parsed.dayOffset ? ' (gestern)' : ''}
+            <button className={`btn btn--primary btn--block${pending ? ' btn--waiting' : ''}`} onClick={save}>
+              <Plus size={20} /> {all.length} {all.length === 1 ? 'Eintrag' : 'Einträge'} speichern{parsed.dayOffset ? ' (gestern)' : ''}
+              {pending > 0 && <small className="btn__note"> · {pending} offen</small>}
             </button>
           </>
         )}
         {hasKey && text.trim() && (
           <button className="btn btn--block" disabled={analyzing} onClick={onAi}>
-            <Sparkles size={18} /> {parsed.unknown.length ? 'Mit KI schätzen' : 'Lieber mit KI schätzen'}
+            <Sparkles size={18} /> {pending ? 'Alles mit KI schätzen' : 'Lieber mit KI schätzen'}
           </button>
         )}
       </div>

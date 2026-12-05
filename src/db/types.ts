@@ -224,6 +224,12 @@ export interface ReminderSettings {
   meals: Partial<Record<'breakfast' | 'lunch' | 'dinner', string>>
   /** HH:MM, daily weigh-in reminder */
   weighIn?: string
+  /** HH:MM, evening "protein left?" check (push only) */
+  proteinCheck?: string
+  /** push notifications enabled on this device */
+  push?: boolean
+  /** minutes after a finished workout for the "eat now" push; undefined = off */
+  postWorkoutMin?: number
 }
 
 export interface NutritionSettings {

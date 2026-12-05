@@ -27,6 +27,7 @@ import { ConfirmSheet, type ConfirmOptions, Row, Section, Sheet } from '../compo
 import { db } from '../db/db'
 import { useSettings } from '../db/settings'
 import { nextTarget } from '../lib/progression'
+import { scheduleAfterWorkout } from '../lib/push'
 import type { Exercise, SetKind, Settings, Workout, WorkoutExercise, WorkoutSet } from '../db/types'
 import {
   addExercises,
@@ -232,6 +233,7 @@ function WorkoutEditor({ workout, mode }: { workout: Workout; mode: 'live' | 'ed
         leaving = true
         rest.stop()
         const records = await finishWorkout(workout.id)
+        if (settings.reminders?.push && settings.reminders.postWorkoutMin) scheduleAfterWorkout(settings.reminders.postWorkoutMin)
         const askUpdatePlan = await workoutDiffersFromRoutine(workout.id)
         navigate(`/history/${workout.id}`, { replace: true, state: { justFinished: true, records, askUpdatePlan } })
       },

@@ -11,3 +11,8 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 )
+
+// Notification tap while the app is open: the service worker asks us to navigate.
+navigator.serviceWorker?.addEventListener('message', (e) => {
+  if (e.data?.type === 'navigate' && typeof e.data.url === 'string') location.href = e.data.url
+})

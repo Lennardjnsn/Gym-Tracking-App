@@ -1,0 +1,13 @@
+{
+  "name": "setlist-push",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "test": "node --experimental-strip-types test/webpush.test.ts"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261201.1",
+    "wrangler": "^4.0.0"
+  }
+}

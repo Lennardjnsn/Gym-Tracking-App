@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Apple, Bell, CalendarPlus, Camera, Download, Library, Minus, Plus, Sparkles, Upload } from 'lucide-react'
+import { Apple, Bell, BellRing, CalendarPlus, Camera, Download, Library, Minus, Plus, Sparkles, Upload } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { EQUIPMENT_ACCESS_LABELS, EXPERIENCE_LABELS, GOAL_LABELS } from '../lib/planGenerator'
 import { useRef, useState } from 'react'
@@ -11,6 +11,7 @@ import { updateSettings, useSettings } from '../db/settings'
 import type { ReminderSettings, ThemeSetting } from '../db/types'
 import { formatNumber, formatRest } from '../lib/format'
 import { weeklyGoalOf } from '../lib/gamification'
+import { disablePush, enablePush, pushSupport, syncPush, testPush } from '../lib/push'
 
 const INCREMENTS = [0.5, 1, 1.25, 2, 2.5, 5]
 
@@ -174,7 +175,7 @@ export function ProfilePage() {
         <div className="list">
           <Row leading={<Apple size={20} />} title="Bedarf & Ziele" sub="Grundumsatz, Kalorien, Makros" chevron onClick={() => navigate('/nutrition/setup')} />
           <Row leading={<Camera size={20} />} title="KI-Erkennung (Foto)" value={hasKey ? 'Aktiv' : 'Einrichten'} chevron onClick={() => navigate('/profile/ai')} />
-          <Row leading={<Bell size={20} />} title="Erinnerungen" chevron onClick={() => navigate('/profile/reminders')} />
+          <Row leading={<Bell size={20} />} title="Erinnerungen" value={settings.reminders?.push ? 'Push an' : undefined} chevron onClick={() => navigate('/profile/reminders')} />
           <Row leading={<Library size={20} />} title="Übungen verwalten" chevron onClick={() => navigate('/exercises')} />
         </div>
       </Section>
@@ -309,7 +310,36 @@ export function RemindersPage() {
   const settings = useSettings()
   const toast = useToast()
   const r = settings.reminders ?? DEFAULT_REMINDERS
-  const set = (patch: Partial<ReminderSettings>) => updateSettings({ reminders: { ...r, ...patch } })
+  const syncTimer = useRef<number | undefined>(undefined)
+  const [busy, setBusy] = useState(false)
+  const support = pushSupport()
+  const set = (patch: Partial<ReminderSettings>) => {
+    const next = { ...r, ...patch }
+    updateSettings({ reminders: next })
+    if (next.push) {
+      clearTimeout(syncTimer.current)
+      syncTimer.current = window.setTimeout(() => syncPush(next).catch(() => toast('Push-Server nicht erreichbar – Änderung wird beim nächsten Mal übertragen')), 800)
+    }
+  }
+  const togglePush = async (on: boolean) => {
+    setBusy(true)
+    try {
+      if (on) {
+        const next = { ...r, push: true, postWorkoutMin: r.postWorkoutMin ?? 30, proteinCheck: r.proteinCheck ?? '20:30' }
+        await enablePush(next)
+        await updateSettings({ reminders: next })
+        toast('Push-Mitteilungen aktiv')
+      } else {
+        await disablePush()
+        await updateSettings({ reminders: { ...r, push: false } })
+        toast('Push-Mitteilungen aus')
+      }
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Hat nicht geklappt')
+    } finally {
+      setBusy(false)
+    }
+  }
   const mealRow = (k: 'breakfast' | 'lunch' | 'dinner', label: string, def: string) => (
     <div className="field">
       <span className="field__label" style={{ flex: 1 }}>{label}</span>
@@ -321,6 +351,49 @@ export function RemindersPage() {
   return (
     <main className="screen">
       <TopBar back="Profil" backTo="/profile" title="Erinnerungen" />
+      <Section
+        title="Push-Mitteilungen"
+        footer={
+          support === 'install'
+            ? 'Auf dem iPhone gehen Mitteilungen nur, wenn Setlist auf dem Home-Bildschirm liegt: in Safari Teilen → „Zum Home-Bildschirm“, dann Setlist von dort öffnen.'
+            : support === 'denied'
+              ? 'Mitteilungen sind blockiert. Erlaube sie in den iPhone-Einstellungen → Mitteilungen → Setlist.'
+              : 'Der Text entsteht auf deinem iPhone aus deinen Daten (z. B. „Noch 40 g Eiweiß offen“). Der Push-Server kennt nur die Uhrzeiten – kein Essen, kein Training.'
+        }
+      >
+        <div className="list">
+          <div className="field">
+            <span className="field__label" style={{ flex: 1 }}>Push-Mitteilungen</span>
+            <Toggle label="Push-Mitteilungen" on={!!r.push} onChange={(on) => !busy && support !== 'unsupported' && support !== 'install' && togglePush(on)} />
+          </div>
+          {r.push && (
+            <>
+              <div className="field">
+                <span className="field__label" style={{ flex: 1 }}>Eiweiß-Check am Abend</span>
+                {r.proteinCheck && <input type="time" className="date-input" style={{ flex: 'none' }} value={r.proteinCheck} onChange={(e) => set({ proteinCheck: e.target.value })} />}
+                <Toggle label="Eiweiß-Check am Abend" on={!!r.proteinCheck} onChange={(on) => set({ proteinCheck: on ? '20:30' : undefined })} />
+              </div>
+              <div className="field">
+                <span className="field__label" style={{ flex: 1 }}>Nach dem Training ans Essen erinnern</span>
+                <Toggle label="Nach dem Training ans Essen erinnern" on={!!r.postWorkoutMin} onChange={(on) => set({ postWorkoutMin: on ? 30 : undefined })} />
+              </div>
+              <Row
+                leading={<BellRing size={20} />}
+                title="Test-Mitteilung senden"
+                variant="accent"
+                onClick={async () => {
+                  try {
+                    await testPush()
+                    toast('Gesendet – kommt in ein paar Sekunden')
+                  } catch (e) {
+                    toast(e instanceof Error ? e.message : 'Fehler')
+                  }
+                }}
+              />
+            </>
+          )}
+        </div>
+      </Section>
       <Section title="Trainingstage">
         <div className="weekday-pick">
           {WEEKDAYS.map((d, i) => (
@@ -353,7 +426,7 @@ export function RemindersPage() {
           </div>
         </div>
       </Section>
-      <Section footer="Setlist legt wiederkehrende Termine mit Hinweis in deinem iPhone-Kalender an. Antippen öffnet direkt die App. Bei Änderungen einfach erneut hinzufügen und die alten Termine löschen.">
+      <Section title="Alternative: Kalender" footer="Setlist legt wiederkehrende Termine mit Hinweis in deinem iPhone-Kalender an. Antippen öffnet direkt die App. Bei Änderungen einfach erneut hinzufügen und die alten Termine löschen.">
         <button
           className="btn btn--primary btn--block"
           onClick={async () => {
@@ -365,12 +438,7 @@ export function RemindersPage() {
           <CalendarPlus size={20} /> Zum Kalender hinzufügen
         </button>
       </Section>
-      <Section title="In der App">
-        <p className="hint" style={{ margin: '0 4px', fontSize: 14, lineHeight: 1.5 }}>
-          Auf dem Training- und Ernährungs-Tab erinnert dich Setlist an Trainingstage, offenes Eiweiß und die passende Mahlzeit vor oder nach dem Training.
-          Echte Push-Benachrichtigungen folgen im nächsten Schritt.
-        </p>
-      </Section>
+
     </main>
   )
 }

@@ -8,18 +8,21 @@ export function useDayLog(date: string): FoodLogEntry[] | undefined {
 }
 
 /** Remember a food (built-in / online / AI) locally so it shows up under "Zuletzt" and works offline. */
-async function remember(food: Food): Promise<string> {
+async function remember(food: Food, grams?: number): Promise<string> {
   const existing = await db.foods.get(food.id)
   const now = Date.now()
-  if (existing) await db.foods.update(food.id, { useCount: existing.useCount + 1, lastUsed: now })
-  else await db.foods.add({ ...food, useCount: 1, lastUsed: now })
+  const lastGrams = grams && grams > 0 ? grams : undefined
+  if (existing) await db.foods.update(food.id, { useCount: existing.useCount + 1, lastUsed: now, ...(lastGrams ? { lastGrams } : {}) })
+  else await db.foods.add({ ...food, useCount: 1, lastUsed: now, lastGrams })
   return food.id
 }
 
-export async function logFood(food: Food, grams: number, meal: MealType, date: string): Promise<void> {
-  const foodId = await remember(food)
+/** Logs a food; returns the new entry's id (for "undo"). */
+export async function logFood(food: Food, grams: number, meal: MealType, date: string): Promise<string> {
+  const foodId = await remember(food, grams)
+  const id = crypto.randomUUID()
   await db.foodLog.add({
-    id: crypto.randomUUID(),
+    id,
     date,
     meal,
     foodId,
@@ -28,7 +31,11 @@ export async function logFood(food: Food, grams: number, meal: MealType, date: s
     createdAt: Date.now(),
     ...scale(food.per100, grams),
   })
+  return id
 }
+
+/** The portion to start from: last time's amount, else the typical serving. */
+export const usualGrams = (f: Food) => f.lastGrams ?? f.servingG ?? 100
 
 /** Log a ready-made item (e.g. from the photo analysis) – also stored as a food for next time. */
 export async function logItems(items: { name: string; grams: number; nutrients: Nutrients }[], meal: MealType, date: string) {
@@ -76,11 +83,47 @@ export async function deleteEntry(id: string) {
 }
 
 /** Copy all entries of a meal from another day (e.g. "Frühstück wie gestern"). */
-export async function copyMeal(fromDate: string, meal: MealType, toDate: string) {
+export async function copyMeal(fromDate: string, meal: MealType, toDate: string): Promise<string[]> {
   const src = await db.foodLog.where('date').equals(fromDate).filter((e) => e.meal === meal).toArray()
   const now = Date.now()
-  await db.foodLog.bulkAdd(src.map((e, i) => ({ ...e, id: crypto.randomUUID(), date: toDate, createdAt: now + i })))
-  return src.length
+  const copies = src.map((e, i) => ({ ...e, id: crypto.randomUUID(), date: toDate, createdAt: now + i }))
+  await db.foodLog.bulkAdd(copies)
+  return copies.map((c) => c.id)
+}
+
+export async function deleteEntries(ids: string[]) {
+  await db.foodLog.bulkDelete(ids)
+}
+
+export interface MealSuggestion {
+  kind: 'usual' | 'yesterday'
+  fromDate: string
+  names: string[]
+  kcal: number
+}
+
+/**
+ * What to offer for an empty meal: the combination eaten most often in the last two weeks
+ * (at least twice) – otherwise yesterday's meal.
+ */
+export async function suggestMeal(meal: MealType, date: string, yesterday: string): Promise<MealSuggestion | null> {
+  const from = new Date(new Date(date + 'T12:00').getTime() - 14 * 86400000)
+  const p = (n: number) => String(n).padStart(2, '0')
+  const since = `${from.getFullYear()}-${p(from.getMonth() + 1)}-${p(from.getDate())}`
+  const entries = await db.foodLog.where('date').between(since, date, true, false).filter((e) => e.meal === meal).toArray()
+  const byDate = new Map<string, typeof entries>()
+  for (const e of entries) byDate.set(e.date, [...(byDate.get(e.date) ?? []), e])
+  const combos = new Map<string, { count: number; latest: string }>()
+  for (const [d, list] of byDate) {
+    const key = [...new Set(list.map((e) => e.foodId ?? e.name))].sort().join('|')
+    const c = combos.get(key) ?? { count: 0, latest: d }
+    combos.set(key, { count: c.count + 1, latest: d > c.latest ? d : c.latest })
+  }
+  const best = [...combos.values()].filter((c) => c.count >= 2).sort((a, b) => b.count - a.count || b.latest.localeCompare(a.latest))[0]
+  const pick = best ? { kind: 'usual' as const, d: best.latest } : byDate.has(yesterday) ? { kind: 'yesterday' as const, d: yesterday } : null
+  if (!pick) return null
+  const list = byDate.get(pick.d)!
+  return { kind: pick.kind, fromDate: pick.d, names: list.map((e) => e.name), kcal: list.reduce((s, e) => s + e.kcal, 0) }
 }
 
 export async function saveCustomFood(food: Omit<Food, 'id' | 'source' | 'useCount'>): Promise<Food> {

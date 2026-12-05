@@ -1,6 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Apple, BookOpen, CalendarCheck, ChevronRight, Library, ClipboardList, Play, Plus, Sparkles } from 'lucide-react'
-import { localDate } from '../db/body'
+import { Apple, BookOpen, Scale, CalendarCheck, ChevronRight, Library, ClipboardList, Play, Plus, Sparkles } from 'lucide-react'
+import { localDate, useWeightEntries } from '../db/body'
+import { useWeightPad } from './StatsPage'
+import { formatKg } from '../lib/format'
 import { useDayLog } from '../db/food'
 import { sumNutrients } from '../lib/nutrition'
 import { formatNumber } from '../lib/format'
@@ -201,6 +203,8 @@ function TodayNudges({ next, hideTraining, onStart }: { next?: Routine; hideTrai
   const today = localDate()
   const { settings, targets, data } = useDayContext(today)
   const log = useDayLog(today)
+  const weights = useWeightEntries()
+  const pad = useWeightPad()
   if (!data || !log) return null
   const weekday = (new Date().getDay() + 6) % 7
   const r = settings.reminders
@@ -209,6 +213,21 @@ function TodayNudges({ next, hideTraining, onStart }: { next?: Routine; hideTrai
   const justTrained = lastEnd > 0 && Date.now() - lastEnd < 2 * 3600000
   const eaten = sumNutrients(log)
   const items: React.ReactNode[] = []
+
+  // morning weigh-in right here (only for people who track their weight)
+  const lastWeight = weights?.[0]
+  if (lastWeight && lastWeight.date !== today && (new Date().getHours() < 12 || !!r?.weighIn)) {
+    items.push(
+      <button key="weigh" className="nudge" onClick={() => pad.open({ kind: 'weight', date: today })}>
+        <span className="nudge__icon"><Scale size={18} /></span>
+        <span style={{ flex: 1 }}>
+          <b>Gewicht eintragen</b>
+          <small>Zuletzt {formatKg(lastWeight.weightKg)} · dauert 3 Sekunden</small>
+        </span>
+        <Plus size={18} color="var(--accent)" />
+      </button>,
+    )
+  }
 
   if (!hideTraining && r?.trainingDays.includes(weekday) && !trainedToday) {
     items.push(
@@ -255,5 +274,10 @@ function TodayNudges({ next, hideTraining, onStart }: { next?: Routine; hideTrai
       </button>,
     )
   }
-  return <Section>{items}</Section>
+  return (
+    <Section>
+      {items}
+      {pad.element}
+    </Section>
+  )
 }

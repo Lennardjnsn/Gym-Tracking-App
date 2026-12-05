@@ -220,6 +220,12 @@ function WorkoutEditor({ workout, mode }: { workout: Workout; mode: 'live' | 'ed
     }
     await updateSet(workout.id, we.id, set.id, { ...filled, done: true, doneAt: Date.now() })
 
+    // exercise finished → bring the next unfinished one into view
+    if (live && we.sets.every((x) => x.id === set.id || x.done)) {
+      const nextOpen = workout.exercises.slice(workout.exercises.indexOf(we) + 1).find((e) => e.sets.some((x) => !x.done))
+      if (nextOpen) window.setTimeout(() => document.getElementById(`we-${nextOpen.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350)
+    }
+
     // Rest: in a superset only after the last exercise of the round.
     const i = workout.exercises.indexOf(we)
     const next = workout.exercises[i + 1]
@@ -231,25 +237,29 @@ function WorkoutEditor({ workout, mode }: { workout: Workout; mode: 'live' | 'ed
   const doneSets = workout.exercises.reduce((n, e) => n + e.sets.filter((s) => s.done).length, 0)
   const openSets = workout.exercises.reduce((n, e) => n + e.sets.filter((s) => !s.done).length, 0)
 
+  const finishNow = async () => {
+    leaving = true
+    rest.stop()
+    const records = await finishWorkout(workout.id)
+    if (settings.reminders?.push && settings.reminders.postWorkoutMin) scheduleAfterWorkout(settings.reminders.postWorkoutMin)
+    const askUpdatePlan = await workoutDiffersFromRoutine(workout.id)
+    navigate(`/history/${workout.id}`, { replace: true, state: { justFinished: true, records, askUpdatePlan } })
+  }
+
   const askFinish = () => {
     if (doneSets === 0) {
       askDiscard('Noch kein Satz abgehakt. Möchtest du das Training verwerfen?')
       return
     }
+    // everything ticked off → no need to ask
+    if (openSets === 0) return void finishNow()
     setConfirm({
       options: {
         title: 'Training beenden?',
         message: openSets > 0 ? `${openSets} nicht abgehakte Sätze werden nicht gespeichert.` : undefined,
         confirmLabel: 'Beenden & speichern',
       },
-      run: async () => {
-        leaving = true
-        rest.stop()
-        const records = await finishWorkout(workout.id)
-        if (settings.reminders?.push && settings.reminders.postWorkoutMin) scheduleAfterWorkout(settings.reminders.postWorkoutMin)
-        const askUpdatePlan = await workoutDiffersFromRoutine(workout.id)
-        navigate(`/history/${workout.id}`, { replace: true, state: { justFinished: true, records, askUpdatePlan } })
-      },
+      run: finishNow,
     })
   }
 
@@ -353,6 +363,11 @@ function WorkoutEditor({ workout, mode }: { workout: Workout; mode: 'live' | 'ed
       </div>
 
       <div className="stack" style={{ marginTop: 20 }}>
+        {live && doneSets > 0 && openSets === 0 && (
+          <button className="btn btn--primary btn--block btn--lg" onClick={() => void finishNow()}>
+            <Check size={20} strokeWidth={3} /> Alles geschafft – Training beenden
+          </button>
+        )}
         <button
           className="btn btn--block"
           style={{ color: 'var(--accent)' }}
@@ -627,7 +642,7 @@ function ExerciseCard({
   let workingIndex = 0
 
   return (
-    <section className={`ex-card${supersetPos ? ` ex-card--ss ex-card--ss-${supersetPos}` : ''}`}>
+    <section id={`we-${we.id}`} className={`ex-card${supersetPos ? ` ex-card--ss ex-card--ss-${supersetPos}` : ''}`}>
       <div className="ex-card__head">
         <button className="ex-card__title" onClick={onOpenExercise}>
           {ex.name}

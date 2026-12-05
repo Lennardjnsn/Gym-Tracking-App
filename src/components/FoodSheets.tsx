@@ -66,7 +66,7 @@ export function PortionSheet({
   const [pad, setPad] = useState(false)
 
   useEffect(() => {
-    if (food) setGrams(food.servingG ?? 100)
+    if (food) setGrams(food.lastGrams ?? food.servingG ?? 100)
     if (entry) setGrams(entry.grams)
     setMeal(entry?.meal ?? initialMeal)
   }, [food, entry, initialMeal])

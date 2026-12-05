@@ -2064,3 +2064,10 @@ button.card:active, .nudge:active, .add-actions button:active, .voice-btn:active
   .screen { animation: none; }
   button.card:active, .nudge:active, .add-actions button:active, .voice-btn:active, .quick-add .btn:active, .chip:active { transform: none; }
 }
+.toast--action { display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 16px; width: max-content; }
+.toast__undo { color: var(--accent); font-weight: 700; font-size: 15px; padding: 6px 8px; border-radius: 8px; }
+.toast__undo:active { opacity: 0.5; }
+.quick-pill { display: inline-flex; align-items: center; gap: 3px; flex: none; height: 32px; padding: 0 12px 0 9px; margin-left: 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums; transition: transform 0.15s ease; }
+.quick-pill:active { transform: scale(0.94); }
+.btn--lg { min-height: 56px; font-size: 17px; }
+.ex-card { scroll-margin-top: calc(var(--safe-top) + 64px); }

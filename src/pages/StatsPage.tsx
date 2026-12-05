@@ -21,7 +21,7 @@ const shortFmt = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long
 type PadState = { kind: 'weight'; date: string } | { kind: 'goal' }
 
 /** Number pad for body weight / goal weight. */
-function useWeightPad() {
+export function useWeightPad() {
   const entries = useWeightEntries()
   const settings = useSettings()
   const toast = useToast()

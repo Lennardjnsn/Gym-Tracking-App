@@ -15,7 +15,7 @@ import { LargeTitle, Row, Section, Segmented, Sheet, Toggle, TopBar } from '../c
 import { dateToTime, localDate, setWeight, useWeightEntries } from '../db/body'
 import { db } from '../db/db'
 import {
-  copyMeal, deleteEntry, logFood, logItems, quickAdd, saveCustomFood, updateEntry, useDayLog, useMyFoods, useRecentFoods,
+  copyMeal, deleteEntries, deleteEntry, logFood, suggestMeal, usualGrams, type MealSuggestion, logItems, quickAdd, saveCustomFood, updateEntry, useDayLog, useMyFoods, useRecentFoods,
 } from '../db/food'
 import { updateSettings, useSettings } from '../db/settings'
 import type { ActivityLevel, Food, FoodLogEntry, Goal, MealType, Nutrients, Sex, TrainingProfile } from '../db/types'
@@ -83,7 +83,15 @@ export function NutritionPage() {
   const active = useActiveWorkout()
   const { settings, weightKg, targets, trainingKcal, data } = useDayContext(date)
   const [editing, setEditing] = useState<FoodLogEntry | null>(null)
-  const [copyFrom, setCopyFrom] = useState<MealType | null>(null)
+  // one-tap suggestions for empty meals ("wie üblich" / "wie gestern")
+  const suggestions = useLiveQuery(async () => {
+    const out: Partial<Record<MealType, MealSuggestion>> = {}
+    for (const m of MEALS) {
+      const sug = await suggestMeal(m.id, date, shiftDate(date, -1))
+      if (sug) out[m.id] = sug
+    }
+    return out
+  }, [date, log?.length])
 
   const eaten = useMemo(() => sumNutrients(log ?? []), [log])
   const meals = useMemo(() => byMeal(log ?? []), [log])
@@ -209,13 +217,6 @@ export function NutritionPage() {
                 {items.length > 0 && <span className="section__meta"> · {formatNumber(Math.round(sum.kcal))} kcal</span>}
               </>
             }
-            aside={
-              items.length === 0 ? (
-                <button className="section__action" onClick={() => setCopyFrom(m.id)}>
-                  <Copy size={14} /> Wie gestern
-                </button>
-              ) : undefined
-            }
           >
             <div className="list">
               {items.map((e) => (
@@ -223,6 +224,18 @@ export function NutritionPage() {
                   <Row title={e.name} sub={<NutrientLine n={e} grams={e.grams || undefined} />} onClick={() => setEditing(e)} />
                 </SwipeToDelete>
               ))}
+              {items.length === 0 && suggestions?.[m.id] && (
+                <Row
+                  leading={<Copy size={20} />}
+                  title={suggestions[m.id]!.kind === 'usual' ? 'Wie üblich' : 'Wie gestern'}
+                  sub={`${suggestions[m.id]!.names.slice(0, 3).join(', ')}${suggestions[m.id]!.names.length > 3 ? ' …' : ''} · ${formatNumber(Math.round(suggestions[m.id]!.kcal))} kcal`}
+                  variant="accent"
+                  onClick={async () => {
+                    const ids = await copyMeal(suggestions[m.id]!.fromDate, m.id, date)
+                    toast(`${m.label} eingetragen`, { undo: () => deleteEntries(ids) })
+                  }}
+                />
+              )}
               <Row leading={<Plus size={20} />} title="Hinzufügen" variant="accent" onClick={() => add(m.id)} />
             </div>
           </Section>
@@ -250,26 +263,6 @@ export function NutritionPage() {
           setEditing(null)
         }}
       />
-      <Sheet open={!!copyFrom} onClose={() => setCopyFrom(null)}>
-        <div className="stack" style={{ paddingTop: 8 }}>
-          <div style={{ textAlign: 'center', fontWeight: 600, fontSize: 17 }}>
-            {MEALS.find((m) => m.id === copyFrom)?.label} von gestern übernehmen?
-          </div>
-          <button
-            className="btn btn--primary btn--block"
-            onClick={async () => {
-              const n = copyFrom ? await copyMeal(shiftDate(date, -1), copyFrom, date) : 0
-              setCopyFrom(null)
-              toast(n ? `${n} ${n === 1 ? 'Eintrag' : 'Einträge'} übernommen` : 'Gestern war nichts eingetragen')
-            }}
-          >
-            Übernehmen
-          </button>
-          <button className="btn btn--block" onClick={() => setCopyFrom(null)}>
-            Abbrechen
-          </button>
-        </div>
-      </Sheet>
     </main>
   )
 }
@@ -349,6 +342,22 @@ function DaySummary({ eaten, targets, remaining, trainingKcal }: { eaten: Nutrie
 }
 
 // ───────────────────────── Add food ─────────────────────────
+
+/** Food row: tap opens the portion sheet, the pill logs the usual amount in one tap. */
+function FoodPickRow({ food, onOpen, onQuick }: { food: Food; onOpen: () => void; onQuick: () => void }) {
+  const g = usualGrams(food)
+  return (
+    <div className="row">
+      <button className="row__main" style={{ textAlign: 'left' }} onClick={onOpen}>
+        <div className="row__title">{food.name}</div>
+        <div className="row__sub">{foodSub(food)}</div>
+      </button>
+      <button className="quick-pill" aria-label={`${food.name}: ${formatNumber(g)} g eintragen`} onClick={onQuick}>
+        <Plus size={15} strokeWidth={2.6} /> {formatNumber(g)} g
+      </button>
+    </div>
+  )
+}
 
 export function AddFoodPage() {
   const navigate = useNavigate()
@@ -447,6 +456,13 @@ export function AddFoodPage() {
     }
   }
 
+  /** "+" on a row: log the usual portion right away, stay here for the next item. */
+  const quickLog = async (f: Food) => {
+    const g = usualGrams(f)
+    const id = await logFood(f, g, meal, date)
+    toast(`${f.name} · ${formatNumber(g)} g eingetragen`, { undo: () => deleteEntry(id) })
+  }
+
   const done = (text = 'Eingetragen') => {
     toast(text)
     // opened via deep link (e.g. a notification) → there is no page to go back to
@@ -523,7 +539,7 @@ export function AddFoodPage() {
         {(query.trim() ? local : cat ? catFoods : (recent ?? [])).length > 0 ? (
           <div className="list">
             {(query.trim() ? local : cat ? catFoods : (recent ?? [])).map((f) => (
-              <Row key={f.id} title={f.name} sub={foodSub(f)} chevron onClick={() => setPortion(f)} />
+              <FoodPickRow key={f.id} food={f} onOpen={() => setPortion(f)} onQuick={() => quickLog(f)} />
             ))}
           </div>
         ) : (

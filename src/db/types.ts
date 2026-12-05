@@ -224,6 +224,8 @@ export interface Food {
   source: FoodSource
   useCount: number
   lastUsed?: number
+  /** portion logged last time – the next portion starts there */
+  lastGrams?: number
   favorite?: boolean
   /** set for own recipes: per100/servingG are computed from the ingredients */
   recipe?: RecipeInfo

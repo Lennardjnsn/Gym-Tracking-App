@@ -4,6 +4,7 @@ import { formatNumber } from './format'
 import { BUILTIN_FOODS } from './foods'
 import { adviseMeal } from './mealAdvice'
 import { dayTargets, MEALS, sumNutrients, workoutKcal } from './nutrition'
+import { computeCoach, loadCoachInput } from './coach'
 
 /**
  * Builds the notification text from local data. Runs inside the service worker,
@@ -111,9 +112,21 @@ export async function composeNotification(data: PushData): Promise<ComposedNotif
       const routines = await db.routines.orderBy('order').toArray()
       const last = await db.workouts.orderBy('startedAt').reverse().filter((w) => !!w.endedAt && !!w.routineId).first()
       const next = routines.length ? routines[(Math.max(-1, routines.findIndex((r) => r.id === last?.routineId)) + 1) % routines.length] : undefined
+      // one coach line: a stalled lift in today's plan beats generic tips
+      let tip = ''
+      try {
+        const coach = computeCoach(await loadCoachInput())
+        const inPlan = new Set(next?.exercises.map((e) => e.exerciseId) ?? [])
+        const t =
+          coach.insights.find((i) => i.id.startsWith('stall-') && inPlan.has(i.id.slice(6))) ??
+          coach.insights.find((i) => i.area === 'training' && i.tone !== 'win' && !i.id.startsWith('goal'))
+        if (t) tip = t.id.startsWith('stall-') ? `Coach: ${t.title} – heute ein leichteres Training.` : `Coach: ${t.title}.`
+      } catch {
+        // tips are optional
+      }
       return {
         title: 'Zeit fürs Training 🏋️',
-        body: `${next ? `„${next.name}“ ist dran.` : 'Heute ist Trainingstag.'} ${d.targets ? status(d) : ''}`.trim(),
+        body: `${next ? `„${next.name}“ ist dran.` : 'Heute ist Trainingstag.'} ${tip || (d.targets ? status(d) : '')}`.trim(),
         path: '#/training',
         tag: 'training',
       }

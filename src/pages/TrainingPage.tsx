@@ -7,6 +7,7 @@ import { formatNumber } from '../lib/format'
 import { useDayContext } from './NutritionPages'
 import { GameCard } from '../components/Game'
 import { useGame } from '../lib/gamification'
+import { CoachBox, useCoach } from '../components/Coach'
 import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { EmptyState, LargeTitle, Section } from '../components/ui'
@@ -35,6 +36,9 @@ export function TrainingPage() {
   }, [])
   const settingsLoaded = useLiveQuery(() => db.settings.get('app'), [])
   const game = useGame()
+  const coach = useCoach()
+  // nudges below already cover "today is training day" and food left – avoid saying it twice
+  const coachTips = (coach?.insights ?? []).filter((i) => i.id !== 'first' && !i.id.startsWith('goal-') && i.area !== 'ernaehrung').slice(0, 2)
 
   const starter = useStartWorkout()
   const startEmpty = () => starter.start()
@@ -77,6 +81,12 @@ export function TrainingPage() {
       {game && game.workouts > 0 && (
         <Section>
           <GameCard g={game} onClick={() => navigate('/stats')} />
+        </Section>
+      )}
+
+      {coachTips.length > 0 && !active && (
+        <Section>
+          <CoachBox insights={coachTips} />
         </Section>
       )}
 

@@ -6,7 +6,7 @@ const TABS: { to: TabRoot; label: string; Icon: typeof Dumbbell }[] = [
   { to: '/training', label: 'Training', Icon: Dumbbell },
   { to: '/nutrition', label: 'Ernährung', Icon: Apple },
   { to: '/history', label: 'Verlauf', Icon: History },
-  { to: '/stats', label: 'Statistik', Icon: ChartColumn },
+  { to: '/stats', label: 'Fortschritt', Icon: ChartColumn },
   { to: '/profile', label: 'Profil', Icon: CircleUser },
 ]
 

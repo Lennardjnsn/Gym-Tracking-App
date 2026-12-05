@@ -26,7 +26,9 @@ import { RestTimerBar, useRestTimer } from '../components/RestTimer'
 import { ConfirmSheet, type ConfirmOptions, Row, Section, Sheet } from '../components/ui'
 import { db } from '../db/db'
 import { useSettings } from '../db/settings'
-import { nextTarget } from '../lib/progression'
+import { loadSessions, smartTarget, type NextTarget } from '../lib/progression'
+
+const TARGET_LABEL = { plain: 'Heute', deload: 'Heute leichter', comeback: 'Wiedereinstieg', reset: 'Heute', back: 'Zurück auf' } as const
 import { scheduleAfterWorkout } from '../lib/push'
 import type { Exercise, SetKind, Settings, Workout, WorkoutExercise, WorkoutSet } from '../db/types'
 import {
@@ -108,6 +110,9 @@ function WorkoutEditor({ workout, mode }: { workout: Workout; mode: 'live' | 'ed
     [idsKey, workout.id],
   )
 
+  // Full history per exercise → smart target (plateau, deload, comeback …)
+  const sessions = useLiveQuery(() => loadSessions(workout.exerciseIds, { excludeWorkoutId: workout.id }), [idsKey, workout.id])
+
   // Small trend per exercise (last 8 sessions, default metric) for the card header
   const trends = useLiveQuery(
     async () => {
@@ -139,6 +144,11 @@ function WorkoutEditor({ workout, mode }: { workout: Workout; mode: 'live' | 'ed
   // ───── Set actions ─────
   const placeholderFor = (we: WorkoutExercise, setIndex: number, key: keyof WorkoutSet) => {
     const prev = alignPrevious(we.sets, previous.get(we.exerciseId) ?? [])[setIndex]
+    // coach adjusted the target (deload, comeback …) → pre-fill working sets with it
+    const ex = exercises.get(we.exerciseId)
+    const t = ex && we.sets[setIndex]?.kind !== 'warmup' ? smartTarget(ex.type, sessions?.get(we.exerciseId) ?? [], we.repMin, we.repMax, settings.defaultWeightIncrementKg) : undefined
+    if (t?.kind && key === 'weightKg' && t.weightKg != null) return t.weightKg
+    if (t?.kind && key === 'reps' && t.reps != null) return t.reps
     const v = prev?.[key] as number | undefined
     // first time: suggest the plan's lower rep target
     if (v === undefined && key === 'reps' && we.repMin !== undefined && we.sets[setIndex]?.kind !== 'warmup') return we.repMin
@@ -325,7 +335,7 @@ function WorkoutEditor({ workout, mode }: { workout: Workout; mode: 'live' | 'ed
               ex={ex}
               trend={trends?.get(we.exerciseId) ?? []}
               previous={alignPrevious(we.sets, previous.get(we.exerciseId) ?? [])}
-              target={nextTarget(ex.type, previous.get(we.exerciseId) ?? [], we.repMin, we.repMax, settings.defaultWeightIncrementKg)?.text}
+              target={smartTarget(ex.type, sessions?.get(we.exerciseId) ?? [], we.repMin, we.repMax, settings.defaultWeightIncrementKg)}
               onStartRest={() => rest.start(restFor(we, ex), ex.name)}
               showRpe={settings.showRpe}
               supersetPos={ssPos}
@@ -579,7 +589,7 @@ interface CardProps {
   ex: Exercise
   previous: (WorkoutSet | undefined)[]
   /** Double-progression goal derived from last session */
-  target?: string
+  target?: NextTarget
   trend: number[]
   showRpe: boolean
   supersetPos: 'first' | 'middle' | 'last' | null
@@ -633,7 +643,7 @@ function ExerciseCard({
       </div>
       <div className="ex-card__meta">
         {supersetPos && <span className="badge badge--accent">Supersatz</span>}
-        {target && <span className="today-target">Heute: {target}</span>}
+        {target && <span className="today-target">{TARGET_LABEL[target.kind ?? 'plain']}: {target.text}</span>}
         {we.repMin !== undefined && (
           <span>
             Ziel {we.repMin}
@@ -644,6 +654,7 @@ function ExerciseCard({
           <Timer size={14} /> {formatRest(restSec)}
         </button>
       </div>
+      {target?.reason && <div className="ex-card__note target-why">💡 {target.reason}</div>}
       {we.notes && <div className="ex-card__note">{we.notes}</div>}
 
       <div className="set-grid set-grid--head" style={{ gridTemplateColumns: cols }}>
@@ -674,7 +685,8 @@ function ExerciseCard({
             <span className="set-prev">{prev ? formatSet(ex.type, prev) : '–'}</span>
             {fields.map((f, fi) => {
               const own = set[f.key]
-              const ph = prev?.[f.key] ?? (i > 0 ? lastValue(we.sets, i, f) : undefined) ?? (f.key === 'reps' && set.kind !== 'warmup' ? we.repMin : undefined)
+              const coached = target?.kind && set.kind !== 'warmup' ? (f.key === 'weightKg' ? target.weightKg : f.key === 'reps' ? target.reps : undefined) : undefined
+              const ph = coached ?? prev?.[f.key] ?? (i > 0 ? lastValue(we.sets, i, f) : undefined) ?? (f.key === 'reps' && set.kind !== 'warmup' ? we.repMin : undefined)
               return (
                 <button key={f.key} className="set-cell" onClick={() => onCell(set, fi)}>
                   {own !== undefined ? (

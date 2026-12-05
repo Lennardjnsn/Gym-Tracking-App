@@ -1,4 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { CoachBox, useCoach } from '../components/Coach'
 import {
   Barcode, Camera, ChefHat, ChevronLeft, ChevronRight, Copy, Flame, Lightbulb, Loader2, MessageSquareText, Plus, Search, Settings2, Sparkles, Zap,
 } from 'lucide-react'
@@ -75,6 +76,8 @@ export function NutritionPage() {
   const setDate = (d: string) => setParams(d === today ? {} : { date: d }, { replace: true })
   const log = useDayLog(date)
   const myFoods = useMyFoods()
+  const coach = useCoach()
+  const foodTips = (coach?.insights ?? []).filter((i) => i.area !== 'training' && i.id !== 'setup-food' && i.id !== 'weigh').slice(0, 1)
   const active = useActiveWorkout()
   const { settings, weightKg, targets, trainingKcal, data } = useDayContext(date)
   const [editing, setEditing] = useState<FoodLogEntry | null>(null)
@@ -142,6 +145,12 @@ export function NutritionPage() {
           </div>
           <ChevronRight size={20} />
         </button>
+      )}
+
+      {isToday && foodTips.length > 0 && (
+        <Section>
+          <CoachBox insights={foodTips} />
+        </Section>
       )}
 
       {advice && (

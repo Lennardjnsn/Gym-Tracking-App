@@ -17,6 +17,112 @@ export interface NextTarget {
   text: string
   /** true when the weight goes up */
   heavier?: boolean
+  /** why the coach deviates from plain double progression */
+  kind?: 'deload' | 'comeback' | 'reset' | 'back'
+  reason?: string
+}
+
+/** One finished session of an exercise. */
+export interface Session {
+  t: number
+  sets: WorkoutSet[]
+  repMin?: number
+  repMax?: number
+}
+
+const DAY = 86400000
+
+export function roundToIncrement(v: number, inc: number): number {
+  const step = inc > 0 ? inc : 2.5
+  return Math.max(step, Math.round(v / step) * step)
+}
+
+/** Best estimated 1RM of a session's loaded working sets (0 when none). */
+export function sessionE1rm(sets: WorkoutSet[]): number {
+  return Math.max(0, ...doneWorkingSets(sets).map((s) => estimate1RM(s.weightKg ?? 0, s.reps ?? 0)))
+}
+
+const topWeight = (sets: WorkoutSet[]) => Math.max(0, ...doneWorkingSets(sets).map((s) => s.weightKg ?? 0))
+
+/**
+ * Plateau: at least 4 sessions and the last three didn't beat the best before them.
+ * Returns the number of stalled sessions (≥ 3) or 0.
+ */
+export function plateauLength(history: Session[]): number {
+  if (history.length < 4) return 0
+  const e = history.map((h) => sessionE1rm(h.sets))
+  let n = 0
+  // count from newest backwards while the session doesn't beat everything older than it
+  for (let i = 0; i < e.length - 1; i++) {
+    const olderBest = Math.max(...e.slice(i + 1))
+    if (e[i] > olderBest * 1.005) break
+    n++
+  }
+  return n >= 3 ? n : 0
+}
+
+/**
+ * Next target from the whole history (newest first), not just the last session:
+ * double progression plus plateau → deload, long break → comeback,
+ * missed reps twice → slightly lighter, after a deload → back to the old weight.
+ */
+export function smartTarget(
+  type: Exercise['type'],
+  history: Session[],
+  repMin: number | undefined,
+  repMax: number | undefined,
+  incrementKg: number,
+  now = Date.now(),
+): NextTarget | undefined {
+  if (!history.length) return undefined
+  const base = nextTarget(type, history[0].sets, repMin, repMax, incrementKg)
+  if (!base || type !== 'weight_reps' || base.weightKg == null) return base
+  const hi = repMax ?? 12
+  const lo = repMin ?? Math.max(1, hi - 4)
+  const top = topWeight(history[0].sets)
+  const days = (now - history[0].t) / DAY
+
+  if (days >= 21) {
+    const w = roundToIncrement(top * 0.9, incrementKg)
+    return { weightKg: w, reps: lo, text: `${kg(w)} × ${lo}`, kind: 'comeback', reason: `${Math.round(days / 7)} Wochen Pause – locker einsteigen, Gelenke und Sehnen brauchen ein Training zum Ankommen.` }
+  }
+
+  // just deloaded? → back to the previous working weight
+  const prevTops = history.slice(1, 4).map((h) => topWeight(h.sets))
+  const prevTop = Math.max(0, ...prevTops)
+  if (prevTop > 0 && top < prevTop * 0.95 && history.length >= 4 && plateauLength(history.slice(1)) > 0) {
+    return { weightKg: prevTop, reps: lo, heavier: true, text: `${kg(prevTop)} × ${lo}`, kind: 'back', reason: 'Erholt nach dem leichten Training – jetzt wieder aufs alte Gewicht, meist geht es danach weiter nach oben.' }
+  }
+
+  const stalled = plateauLength(history)
+  // no second deload right after one – give the weight a few sessions first
+  const deloadedRecently = history.slice(1, 5).some((h, i) => {
+    const after = history.slice(i + 2, i + 5).map((x) => topWeight(x.sets))
+    return after.length > 0 && topWeight(h.sets) < Math.max(...after) * 0.95
+  })
+  if (stalled >= 3 && base.heavier) {
+    return { ...base, reason: `Seit ${stalled} Trainings gleiches Gewicht und du schaffst alle Wiederholungen – Zeit für mehr Gewicht!` }
+  }
+  if (stalled >= 3 && !deloadedRecently) {
+    const w = roundToIncrement(top * 0.9, incrementKg)
+    if (w < top) {
+      return { weightKg: w, reps: lo, text: `${kg(w)} × ${lo}`, kind: 'deload', reason: `Seit ${stalled} Trainings kein neuer Bestwert. Ein leichteres Training (−10 %) lässt den Körper aufholen – danach geht's weiter.` }
+    }
+  }
+
+  // missed the lower rep target twice at the same weight → a bit lighter
+  if (history.length >= 2) {
+    const missed = history.slice(0, 2).every((h) => {
+      const t = topWeight(h.sets)
+      const reps = doneWorkingSets(h.sets).filter((s) => s.weightKg === t).map((s) => s.reps ?? 0)
+      return t === top && reps.length > 0 && Math.min(...reps) < lo
+    })
+    if (missed) {
+      const w = roundToIncrement(top - (incrementKg > 0 ? incrementKg : 2.5), incrementKg)
+      if (w < top) return { weightKg: w, reps: lo, text: `${kg(w)} × ${lo}`, kind: 'reset', reason: `Zweimal unter ${lo} Wdh. – etwas leichter und sauber im Zielbereich, dann wieder steigern.` }
+    }
+  }
+  return base
 }
 
 export function nextTarget(
@@ -111,6 +217,23 @@ export async function compareWithPrevious(w: Workout, exercises: Map<string, Exe
       bestPrev: prev?.best,
       delta: prev && prev.v > 0 ? now.v / prev.v - 1 : undefined,
     })
+  }
+  return out
+}
+
+/** Finished sessions per exercise, newest first (optionally only before a time / without one workout). */
+export async function loadSessions(exerciseIds: string[], opts: { before?: number; excludeWorkoutId?: string } = {}): Promise<Map<string, Session[]>> {
+  const out = new Map<string, Session[]>()
+  for (const id of new Set(exerciseIds)) {
+    const ws = await db.workouts.where('exerciseIds').equals(id).toArray()
+    out.set(
+      id,
+      ws
+        .filter((w) => w.endedAt && w.id !== opts.excludeWorkoutId && (opts.before == null || w.startedAt <= opts.before))
+        .sort((a, b) => b.startedAt - a.startedAt)
+        .map((w) => ({ t: w.startedAt, sets: w.exercises.filter((e) => e.exerciseId === id).flatMap((e) => e.sets.filter((s) => s.done)) }))
+        .filter((h) => h.sets.length > 0),
+    )
   }
   return out
 }

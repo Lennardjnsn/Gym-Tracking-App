@@ -1,7 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
-import type { Exercise, Settings, Workout } from '../db/types'
+import type { Exercise, Workout } from '../db/types'
 import { doneWorkingSets, estimate1RM, setVolume } from './calc'
+import { prevWeek, weekStart, weeklyGoalOf } from './week'
 
 /**
  * Gamification is derived from the training history every time – nothing extra is stored,
@@ -12,19 +13,7 @@ export const XP = { workout: 50, set: 5, record: 25, weekGoal: 100, bodyEntry: 1
 
 const DAY = 86400000
 
-/** Monday 00:00 (local) of the week containing t. */
-export function weekStart(t: number): number {
-  const d = new Date(t)
-  d.setHours(0, 0, 0, 0)
-  const dow = (d.getDay() + 6) % 7 // Mon=0
-  d.setDate(d.getDate() - dow)
-  return d.getTime()
-}
-const prevWeek = (ws: number) => weekStart(ws - 3 * DAY)
-
-export function weeklyGoalOf(s: Settings): number {
-  return s.weeklyGoal ?? s.profile?.daysPerWeek ?? 3
-}
+export { weekStart, weeklyGoalOf }
 
 export interface GameStats {
   xp: number

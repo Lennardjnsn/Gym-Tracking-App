@@ -13,6 +13,7 @@ import type { BodyEntry } from '../db/types'
 import { formatKg, formatNumber } from '../lib/format'
 import { ACHIEVEMENTS, earned, useGame, XP } from '../lib/gamification'
 import { METRICS, type Point } from '../lib/progress'
+import { InsightCard, MuscleBars, NutritionWeek, WeekReview, WeeksChart, useCoach } from '../components/Coach'
 
 const dateFmt = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 const shortFmt = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long' })
@@ -165,15 +166,19 @@ function goalText(current: number, goal: number): string {
 
 export function StatsPage() {
   const g = useGame()
+  const coach = useCoach()
   const [allBadges, setAllBadges] = useState(false)
-  if (!g) return null
+  const [allTips, setAllTips] = useState(false)
+  if (!g || !coach) return null
   const got = earned(g)
   const left = Math.max(0, g.weeklyGoal - g.thisWeek)
   const shown = allBadges ? ACHIEVEMENTS : [...got, ...ACHIEVEMENTS.filter((a) => !got.includes(a))].slice(0, 6)
+  const tips = allTips ? coach.insights : coach.insights.slice(0, 4)
+  const hasNutrition = coach.nutrition.some((d) => d.logged || d.targetKcal)
 
   return (
     <main className="screen">
-      <LargeTitle title="Statistik" />
+      <LargeTitle title="Fortschritt" />
 
       <div className="card" style={{ marginBottom: 20 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
@@ -191,6 +196,50 @@ export function StatsPage() {
         </div>
       </div>
 
+      {coach.insights.length > 0 && (
+        <Section
+          title="Dein Coach"
+          aside={
+            coach.insights.length > 4 ? (
+              <button className="section__action" onClick={() => setAllTips((v) => !v)}>
+                {allTips ? 'Weniger' : `Alle ${coach.insights.length}`}
+              </button>
+            ) : undefined
+          }
+          footer="Plates wertet dein Training, dein Essen und dein Gewicht aus – alles bleibt auf deinem Gerät."
+        >
+          {tips.map((i) => (
+            <InsightCard key={i.id} insight={i} />
+          ))}
+        </Section>
+      )}
+
+      {coach.hasTraining && (
+        <Section title="Wochenvergleich">
+          <WeekReview r={coach} />
+        </Section>
+      )}
+
+      {coach.hasTraining && (
+        <Section title="Trainings pro Woche">
+          <WeeksChart r={coach} />
+        </Section>
+      )}
+
+      {coach.hasTraining && (
+        <Section title="Muskeln · letzte 7 Tage">
+          <MuscleBars r={coach} />
+        </Section>
+      )}
+
+      {hasNutrition && (
+        <Section title="Ernährung · letzte 7 Tage">
+          <NutritionWeek r={coach} />
+        </Section>
+      )}
+
+      <BodyWeightCard />
+
       <div className="tiles">
         <div className="tile">
           <div className="tile__value">{g.streak}</div>
@@ -205,8 +254,6 @@ export function StatsPage() {
           <div className="tile__label">Trainings</div>
         </div>
       </div>
-
-      <BodyWeightCard />
 
       <Section
         title={`Abzeichen · ${got.length}/${ACHIEVEMENTS.length}`}
@@ -239,7 +286,7 @@ export function BodyWeightPage() {
   if (!entries) return null
   return (
     <main className="screen">
-      <TopBar back="Statistik" backTo="/stats" title="Körpergewicht" />
+      <TopBar back="Fortschritt" backTo="/stats" title="Körpergewicht" />
       <Section title="Eintrag hinzufügen">
         <div className="list">
           <div className="row">

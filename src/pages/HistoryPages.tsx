@@ -14,7 +14,7 @@ import { formatSet } from '../lib/fields'
 import { formatDuration, formatNumber } from '../lib/format'
 import { useWorkoutReward } from '../lib/gamification'
 import { workoutKcal } from '../lib/nutrition'
-import { compareWithPrevious, nextTarget } from '../lib/progression'
+import { compareWithPrevious, loadSessions, nextTarget, smartTarget } from '../lib/progression'
 import { useSettings } from '../db/settings'
 import { badgeIcon } from '../components/Game'
 
@@ -363,11 +363,14 @@ function SessionComparison({ comparison, names }: { comparison: Comparison[]; na
 }
 
 function NextGoals({ workout, exercises, increment }: { workout: Workout; exercises: Map<string, Exercise>; increment: number }) {
+  const sessions = useLiveQuery(() => loadSessions(workout.exerciseIds, { before: workout.startedAt }), [workout.id, workout.exerciseIds.join(',')])
   const goals = workout.exercises
     .map((we) => {
       const ex = exercises.get(we.exerciseId)
       if (!ex) return null
-      const t = nextTarget(ex.type, we.sets, we.repMin, we.repMax, increment)
+      const hist = sessions?.get(we.exerciseId)
+      // the coach looks at the whole history; plain double progression as fallback
+      const t = hist?.length && hist[0].t === workout.startedAt ? smartTarget(ex.type, hist, we.repMin, we.repMax, increment, workout.startedAt + 2 * 86400000) : nextTarget(ex.type, we.sets, we.repMin, we.repMax, increment)
       return t ? { id: we.id, name: ex.name, t } : null
     })
     .filter((g) => g !== null)
@@ -383,6 +386,11 @@ function NextGoals({ workout, exercises, increment }: { workout: Workout; exerci
             </span>
             <b>{g.t.text}</b>
           </div>
+        ))}
+        {goals.filter((g) => g.t.reason).map((g) => (
+          <p key={`why-${g.id}`} className="hint" style={{ margin: '6px 0 0', fontSize: 13 }}>
+            💡 {g.name}: {g.t.reason}
+          </p>
         ))}
       </div>
     </Section>

@@ -36,7 +36,7 @@ export function RoutineEditorPage() {
   if (routine === undefined || !exList) return null
   if (routine === null)
     return (
-      <main className="screen screen--no-tabbar">
+      <main className="screen screen--form screen--no-tabbar">
         <TopBar back="Training" backTo="/training" />
         <EmptyState icon={<Trash2 />} title="Plan nicht gefunden" text="Er wurde gelöscht." />
       </main>
@@ -58,7 +58,7 @@ export function RoutineEditorPage() {
   const totalSets = routine.exercises.reduce((n, e) => n + e.sets, 0)
 
   return (
-    <main className="screen screen--no-tabbar">
+    <main className="screen screen--form screen--no-tabbar">
       <TopBar
         back="Training"
         right={

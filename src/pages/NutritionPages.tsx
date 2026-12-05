@@ -829,7 +829,7 @@ export function NutritionSetupPage() {
 
   const year = new Date().getFullYear()
   return (
-    <main className="screen">
+    <main className="screen screen--form">
       <TopBar back="Ernährung" backTo="/nutrition" title="Bedarf & Ziele" right={<button className="topbar__btn" onClick={save}>Sichern</button>} />
 
       <Section title="Über dich" footer="Bleibt nur auf deinem iPhone. Wird für den Grundumsatz (Mifflin-St Jeor) gebraucht.">

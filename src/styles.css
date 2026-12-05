@@ -197,9 +197,9 @@ a {
   display: flex;
   justify-content: space-around;
   padding: 6px 4px calc(var(--safe-bottom) + 4px);
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
-  backdrop-filter: saturate(180%) blur(20px);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  backdrop-filter: saturate(180%) blur(28px);
+  -webkit-backdrop-filter: saturate(180%) blur(28px);
   border-top: 0.5px solid var(--separator);
 }
 
@@ -224,10 +224,20 @@ a {
   margin-bottom: 24px;
 }
 
+/* Modern Apple (Fitness / Health): bold sentence-case section titles */
 .section__header {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+  gap: 12px;
+  padding: 0 4px 10px;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--text);
+}
+/* Settings-like screens keep the classic grouped-list caption */
+.screen--form .section__header {
   padding: 0 4px 6px;
   font-size: 13px;
   font-weight: 600;
@@ -2002,12 +2012,12 @@ a {
 .protein-dots i.hit { background: var(--accent); }
 .protein-dots i.miss { border-color: var(--text-3); }
 
-.mbar { display: grid; grid-template-columns: 86px 1fr 34px; align-items: center; gap: 10px; padding: 6px 0; font-size: 14px; }
-.mbar__label { color: var(--text-2); }
-.mbar__track { position: relative; height: 10px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
-.mbar__band { position: absolute; top: 0; bottom: 0; background: var(--accent-soft); }
-.mbar__track i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: var(--accent); }
-.mbar__val { text-align: right; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.mreg { display: grid; grid-template-columns: 86px 1fr 34px; align-items: center; gap: 10px; padding: 6px 0; font-size: 14px; }
+.mreg__label { color: var(--text-2); }
+.mreg__track { position: relative; height: 10px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.mreg__band { position: absolute; top: 0; bottom: 0; background: var(--accent-soft); }
+.mreg__track i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: var(--accent); }
+.mreg__val { text-align: right; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 .target-why { display: block; font-size: 12px; color: var(--text-2); font-weight: 400; margin-top: 2px; }
 
 /* ───────────── Voice input ───────────── */
@@ -2020,3 +2030,37 @@ a {
 .voice-btn__label small { display: block; font-size: 13px; color: var(--text-2); margin-top: 2px; }
 @keyframes voice-pulse { from { transform: scale(0.9); opacity: 0.9; } to { transform: scale(1.35); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .voice-btn--on .voice-btn__mic::after { animation: none; opacity: 0.6; } }
+
+
+/* ───────────── iOS feel ───────────── */
+.nav-compact {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 15;
+  height: calc(var(--safe-top) + 44px); padding-top: var(--safe-top);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 17px; font-weight: 600; color: var(--text);
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  backdrop-filter: saturate(180%) blur(28px); -webkit-backdrop-filter: saturate(180%) blur(28px);
+  border-bottom: 0.5px solid var(--separator);
+  opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+}
+.nav-compact.show { opacity: 1; }
+
+/* new screens slide in softly */
+.screen { animation: screen-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes screen-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* tactile press feedback, like iOS */
+button.card, .nudge, .add-actions button, .quick-add .btn, .voice-btn, .next-card, .program-card, .tile, .coach-box .insight__action, .insight__action, .bars__col, .chip, .badge-grid > *, .title-chip {
+  transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.15s ease, background-color 0.15s ease;
+}
+button.card:active, .nudge:active, .add-actions button:active, .voice-btn:active, .quick-add .btn:active, .chip:active, .title-chip:active { transform: scale(0.97); }
+.insight__action:active, .section__action:active { opacity: 0.5; }
+.row__main:active { background: color-mix(in srgb, var(--text) 6%, transparent); }
+
+/* coach on the start pages: short and scannable */
+.insight--compact .insight__text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+@media (prefers-reduced-motion: reduce) {
+  .screen { animation: none; }
+  button.card:active, .nudge:active, .add-actions button:active, .voice-btn:active, .quick-add .btn:active, .chip:active { transform: none; }
+}

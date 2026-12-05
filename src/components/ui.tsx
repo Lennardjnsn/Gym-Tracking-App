@@ -3,12 +3,27 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { parentOf } from '../lib/nav'
 
+/** iOS-style large title that collapses into a small, blurred bar once scrolled away. */
 export function LargeTitle({ title, action }: { title: string; action?: ReactNode }) {
+  const ref = useRef<HTMLHeadingElement>(null)
+  const [compact, setCompact] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(([e]) => setCompact(!e.isIntersecting && e.boundingClientRect.top < 60), { rootMargin: '-56px 0px 0px 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
   return (
-    <div className="large-title">
-      <h1>{title}</h1>
-      {action}
-    </div>
+    <>
+      <div className={`nav-compact${compact ? ' show' : ''}`} aria-hidden={!compact}>
+        <span>{title}</span>
+      </div>
+      <div className="large-title">
+        <h1 ref={ref}>{title}</h1>
+        {action}
+      </div>
+    </>
   )
 }
 

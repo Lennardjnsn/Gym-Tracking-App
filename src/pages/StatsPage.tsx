@@ -285,7 +285,7 @@ export function BodyWeightPage() {
   const [date, setDate] = useState(localDate())
   if (!entries) return null
   return (
-    <main className="screen">
+    <main className="screen screen--form">
       <TopBar back="Fortschritt" backTo="/stats" title="Körpergewicht" />
       <Section title="Eintrag hinzufügen">
         <div className="list">

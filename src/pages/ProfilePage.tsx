@@ -48,7 +48,7 @@ export function ProfilePage() {
   const hasKey = !!localStorage.getItem('setlist-ai-key')
 
   return (
-    <main className="screen">
+    <main className="screen screen--form">
       <LargeTitle title="Profil" />
 
       <Section title="Mein Training">
@@ -262,7 +262,7 @@ export function AiSettingsPage() {
   }
 
   return (
-    <main className="screen">
+    <main className="screen screen--form">
       <TopBar back="Profil" backTo="/profile" title="KI-Erkennung" />
       <p className="hint" style={{ margin: '0 4px 16px', fontSize: 15, lineHeight: 1.5 }}>
         Mit einem eigenen Claude-Schlüssel erkennt Plates Mahlzeiten auf Fotos oder aus einer kurzen Beschreibung – inklusive Zutaten, Mengen und Nährwerten.
@@ -349,7 +349,7 @@ export function RemindersPage() {
   )
 
   return (
-    <main className="screen">
+    <main className="screen screen--form">
       <TopBar back="Profil" backTo="/profile" title="Erinnerungen" />
       <Section
         title="Push-Mitteilungen"

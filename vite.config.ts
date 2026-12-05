@@ -30,9 +30,9 @@ export default defineConfig({
         background_color: '#000000',
         theme_color: '#000000',
         icons: [
-          { src: 'icons/plates-k-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'icons/plates-k-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'icons/plates-k-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'icons/plates-b-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icons/plates-b-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icons/plates-b-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       injectManifest: {

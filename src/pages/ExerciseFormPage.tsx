@@ -135,7 +135,7 @@ export function ExerciseFormPage() {
 
   if (isEdit && existing === null) {
     return (
-      <main className="screen screen--no-tabbar">
+      <main className="screen screen--form screen--no-tabbar">
         <TopBar back="Zurück" backTo="/exercises" />
         <p className="hint" style={{ textAlign: 'center', marginTop: 48 }}>
           Übung nicht gefunden.
@@ -149,7 +149,7 @@ export function ExerciseFormPage() {
   const rest = form.restSec ?? settings.defaultRestSec
 
   return (
-    <main className="screen screen--no-tabbar">
+    <main className="screen screen--form screen--no-tabbar">
       <TopBar
         left={
           <button className="topbar__btn" onClick={() => navigate(-1)}>

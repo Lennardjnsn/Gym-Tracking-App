@@ -155,13 +155,13 @@ export function MuscleBars({ r }: { r: CoachReport }) {
   return (
     <div className="card">
       {r.muscles.map((m) => (
-        <div key={m.id} className="mbar">
-          <span className="mbar__label">{m.label}</span>
-          <div className="mbar__track">
-            <div className="mbar__band" style={{ left: pct(10), width: pct(10) }} />
+        <div key={m.id} className="mreg">
+          <span className="mreg__label">{m.label}</span>
+          <div className="mreg__track">
+            <div className="mreg__band" style={{ left: pct(10), width: pct(10) }} />
             {m.sets > 0 && <i style={{ width: pct(m.sets) }} />}
           </div>
-          <b className="mbar__val">{formatNumber(m.sets)}</b>
+          <b className="mreg__val">{formatNumber(m.sets)}</b>
         </div>
       ))}
       <p className="hint" style={{ margin: '10px 0 0' }}>

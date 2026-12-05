@@ -1,4 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#000000"/>
-  <path d="M184 406 V146 H258 A70 70 0 0 1 258 286 H184" fill="none" stroke="#A3C6E8" stroke-width="80" stroke-linecap="butt" stroke-linejoin="miter"/>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1c1c1e"/>
+      <stop offset="0.55" stop-color="#050505"/>
+      <stop offset="1" stop-color="#000000"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#c9c9ce"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.05"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.12"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <rect x="3" y="3" width="506" height="506" rx="112" fill="none" stroke="url(#rim)" stroke-width="5"/>
+  <path d="M190 372 V150 H264 A61 61 0 0 1 264 272 H190" fill="none" stroke="url(#ink)" stroke-width="32" stroke-linecap="butt" stroke-linejoin="miter"/>
 </svg>

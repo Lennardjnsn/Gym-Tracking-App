@@ -165,7 +165,14 @@ export function NumberPad({ target, onClose, onCommit }: Props) {
           </button>
         </div>
 
-        <button className="btn btn--primary btn--block" onClick={commit}>
+        <button
+          className="btn btn--primary btn--block"
+          onClick={() => {
+            // "Weiter" without typing accepts the grey suggestion (last time / target)
+            const n = textToNumber(field, text)
+            onCommit(n !== undefined ? fromDisplay(field, n) : target.placeholder)
+          }}
+        >
           {target.nextLabel}
         </button>
       </div>

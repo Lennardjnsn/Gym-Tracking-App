@@ -139,13 +139,16 @@ function WorkoutEditor({ workout, mode }: { workout: Workout; mode: 'live' | 'ed
   // ───── Set actions ─────
   const placeholderFor = (we: WorkoutExercise, setIndex: number, key: keyof WorkoutSet) => {
     const prev = alignPrevious(we.sets, previous.get(we.exerciseId) ?? [])[setIndex]
-    return prev?.[key] as number | undefined
+    const v = prev?.[key] as number | undefined
+    // first time: suggest the plan's lower rep target
+    if (v === undefined && key === 'reps' && we.repMin !== undefined && we.sets[setIndex]?.kind !== 'warmup') return we.repMin
+    return v
   }
 
   const openPad = (we: WorkoutExercise, ex: Exercise, set: WorkoutSet, fieldIndex: number, manual = false) => {
     const fields = FIELDS[ex.type]
     const f = fields[fieldIndex]
-    const setIndex = we.sets.indexOf(set)
+    const setIndex = Math.max(0, we.sets.findIndex((s) => s.id === set.id))
     const isLast = fieldIndex === fields.length - 1
     if (f.key === 'durationSec' && !set.done && set.durationSec === undefined && !manual) {
       setStopwatch({
@@ -490,11 +493,18 @@ function WorkoutEditor({ workout, mode }: { workout: Workout; mode: 'live' | 'ed
           </button>
         }
       >
-        <div className="list">
+        <form
+          className="list"
+          onSubmit={async (e) => {
+            e.preventDefault()
+            await renameWorkout(workout.id, renaming ?? '')
+            setRenaming(null)
+          }}
+        >
           <label className="field field--stacked">
-            <input value={renaming ?? ''} autoFocus onChange={(e) => setRenaming(e.target.value)} />
+            <input value={renaming ?? ''} autoFocus enterKeyHint="done" onChange={(e) => setRenaming(e.target.value)} />
           </label>
-        </div>
+        </form>
       </Sheet>
 
       {/* Exercise note */}
@@ -664,7 +674,7 @@ function ExerciseCard({
             <span className="set-prev">{prev ? formatSet(ex.type, prev) : '–'}</span>
             {fields.map((f, fi) => {
               const own = set[f.key]
-              const ph = prev?.[f.key] ?? (i > 0 ? lastValue(we.sets, i, f) : undefined)
+              const ph = prev?.[f.key] ?? (i > 0 ? lastValue(we.sets, i, f) : undefined) ?? (f.key === 'reps' && set.kind !== 'warmup' ? we.repMin : undefined)
               return (
                 <button key={f.key} className="set-cell" onClick={() => onCell(set, fi)}>
                   {own !== undefined ? (

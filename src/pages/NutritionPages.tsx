@@ -8,7 +8,7 @@ import { BarcodeScanner } from '../components/BarcodeScanner'
 import { NutrientForm, NutrientLine, PortionSheet, ReviewSheet, type ReviewItem, itemNutrients, toReviewItems } from '../components/FoodSheets'
 import { SwipeToDelete } from '../components/SwipeToDelete'
 import { useToast } from '../components/toast'
-import { LargeTitle, Row, Section, Segmented, Sheet, TopBar } from '../components/ui'
+import { LargeTitle, Row, Section, Segmented, Sheet, Toggle, TopBar } from '../components/ui'
 import { dateToTime, localDate, setWeight, useWeightEntries } from '../db/body'
 import { db } from '../db/db'
 import {
@@ -799,10 +799,10 @@ export function NutritionSetupPage() {
             <input inputMode="numeric" placeholder="automatisch" value={kcalOverride} onChange={(e) => setKcalOverride(e.target.value.replace(/\D/g, '').slice(0, 4))} />
             <span className="field__suffix">kcal</span>
           </label>
-          <label className="field">
+          <div className="field">
             <span className="field__label" style={{ flex: 1 }}>Essens-Tipps anzeigen</span>
-            <input type="checkbox" checked={tips} onChange={(e) => setTips(e.target.checked)} style={{ flex: 'none', width: 22, height: 22 }} />
-          </label>
+            <Toggle on={tips} onChange={setTips} label="Essens-Tipps anzeigen" />
+          </div>
         </div>
       </Section>
 

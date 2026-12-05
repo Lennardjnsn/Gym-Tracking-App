@@ -74,8 +74,6 @@ export function TrainingPage() {
         </button>
       )}
 
-      {settings.onboarded && !active && <TodayNudges next={next ?? undefined} onStart={(r) => (r ? start(r) : startEmpty())} />}
-
       {game && game.workouts > 0 && (
         <Section>
           <GameCard g={game} onClick={() => navigate('/stats')} />
@@ -91,7 +89,7 @@ export function TrainingPage() {
         </Section>
       )}
       {next && next.exercises.length > 0 && (
-        <Section title="Als Nächstes">
+        <Section title={settings.reminders?.trainingDays.includes((new Date().getDay() + 6) % 7) ? `Heute dran · ${settings.reminders.trainingTime} Uhr` : 'Als Nächstes'}>
           <div className="next-card">
             <div className="next-card__name">{next.name}</div>
             <div className="next-card__sub">{summary(next)}</div>
@@ -106,6 +104,8 @@ export function TrainingPage() {
           <Play size={18} fill="currentColor" /> Freies Training starten
         </button>
       </Section>
+
+      {settings.onboarded && !active && <TodayNudges next={next ?? undefined} hideTraining={!!next?.exercises.length} onStart={(r) => (r ? start(r) : startEmpty())} />}
 
       <Section
         title="Meine Pläne"
@@ -186,7 +186,7 @@ export function ActiveWorkoutBanner() {
 }
 
 /** Small, actionable reminders for today: training day + what's left to eat. */
-function TodayNudges({ next, onStart }: { next?: Routine; onStart: (r?: Routine) => void }) {
+function TodayNudges({ next, hideTraining, onStart }: { next?: Routine; hideTraining?: boolean; onStart: (r?: Routine) => void }) {
   const navigate = useNavigate()
   const today = localDate()
   const { settings, targets, data } = useDayContext(today)
@@ -200,7 +200,7 @@ function TodayNudges({ next, onStart }: { next?: Routine; onStart: (r?: Routine)
   const eaten = sumNutrients(log)
   const items: React.ReactNode[] = []
 
-  if (r?.trainingDays.includes(weekday) && !trainedToday) {
+  if (!hideTraining && r?.trainingDays.includes(weekday) && !trainedToday) {
     items.push(
       <button key="train" className="nudge" onClick={() => onStart(next)}>
         <span className="nudge__icon"><CalendarCheck size={18} /></span>

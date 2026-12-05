@@ -636,6 +636,8 @@ a {
 .sheet-backdrop {
   position: fixed;
   inset: 0;
+  bottom: var(--kb, 0px);
+  transition: bottom 0.2s ease;
   z-index: 50;
   background: var(--overlay);
   display: flex;
@@ -646,8 +648,9 @@ a {
 .sheet {
   width: 100%;
   max-width: 640px;
-  max-height: 88vh;
+  max-height: calc(var(--vvh, 100dvh) * 0.9);
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--bg);
   border-radius: 20px 20px 0 0;
   padding: 8px 16px calc(var(--safe-bottom) + 16px);
@@ -670,7 +673,19 @@ a {
 .sheet__title {
   font-weight: 600;
   font-size: 17px;
+  text-align: center;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+.sheet__drag { touch-action: none; padding-top: 2px; margin: -8px -16px 0; padding: 8px 16px 0; }
+.sheet__close {
+  width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--surface-2); color: var(--text-2);
+}
+.sheet--kb { padding-bottom: 16px; }
 
 .toast {
   position: fixed;

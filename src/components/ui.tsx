@@ -1,5 +1,5 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { type ReactNode, useEffect } from 'react'
+import { ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { parentOf } from '../lib/nav'
 
@@ -183,18 +183,43 @@ export function Sheet({
     }
   }, [open, onClose])
 
+  const [drag, setDrag] = useState(0)
+  const start = useRef<number | null>(null)
   if (!open) return null
+  // swipe the grabber/header down to close
+  const onTouchStart = (e: React.TouchEvent) => (start.current = e.touches[0].clientY)
+  const onTouchMove = (e: React.TouchEvent) => start.current !== null && setDrag(Math.max(0, e.touches[0].clientY - start.current))
+  const onTouchEnd = () => {
+    if (drag > 90) onClose()
+    setDrag(0)
+    start.current = null
+  }
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
-        <div className="sheet__grabber" />
-        {(title || left || right) && (
-          <div className="sheet__header">
-            <div style={{ minWidth: 60 }}>{left}</div>
-            <div className="sheet__title">{title}</div>
-            <div style={{ minWidth: 60, textAlign: 'right' }}>{right}</div>
-          </div>
-        )}
+      <div
+        className="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onClick={(e) => e.stopPropagation()}
+        style={drag ? { transform: `translateY(${drag}px)`, transition: 'none' } : undefined}
+      >
+        <div className="sheet__drag" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
+          <div className="sheet__grabber" />
+          {(title || left || right) && (
+            <div className="sheet__header">
+              <div style={{ minWidth: 60 }}>
+                {left ?? (
+                  <button className="sheet__close" aria-label="Schließen" onClick={onClose}>
+                    <X size={18} strokeWidth={2.5} />
+                  </button>
+                )}
+              </div>
+              <div className="sheet__title">{title}</div>
+              <div style={{ minWidth: 60, textAlign: 'right' }}>{right}</div>
+            </div>
+          )}
+        </div>
         {children}
       </div>
     </div>
